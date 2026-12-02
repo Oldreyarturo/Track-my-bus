@@ -3,6 +3,7 @@ import { useState, useRef } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import api, { clearCsrfToken } from '../../api/axios'
 import Navbar from '../../components/Navbar'
+import CredencialEstudiante from '../../components/CredencialEstudiante'
 
 const CLOUDINARY_URL    = 'https://api.cloudinary.com/v1_1/dxgt9zlt5/image/upload'
 const CLOUDINARY_PRESET = 'j5erjiji'
@@ -38,10 +39,6 @@ export default function Perfil() {
   const [errorFoto,    setErrorFoto]    = useState('')
   const fileRef = useRef(null)
 
-  const [credencial,   setCredencial]   = useState('')
-  const [subiendoCred, setSubiendoCred] = useState(false)
-  const [toastCred,    setToastCred]    = useState('')
-  const [errorCred,    setErrorCred]    = useState('')
 
   const mostrarToast = (set, msg) => { set(msg); setTimeout(() => set(''), 3000) }
 
@@ -104,32 +101,19 @@ export default function Perfil() {
     } finally { setSubiendoFoto(false) }
   }
 
-  const subirCredencial = async e => {
-    e.preventDefault()
-    if (!credencial) return setErrorCred('Ingresa la URL de tu credencial')
-    setSubiendoCred(true); setErrorCred('')
-    try {
-      await api.patch('/auth/credencial', { credencial_url: credencial })
-      setCredencial('')
-      mostrarToast(setToastCred, 'Credencial enviada, pendiente de validacion')
-    } catch (err) {
-      setErrorCred(err.response?.data?.error || 'Error al enviar credencial')
-    } finally { setSubiendoCred(false) }
-  }
 
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
 
-      {toastDatos && <div className="fixed top-4 right-4 z-50 bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toastDatos}</div>}
-      {toastPass  && <div className="fixed top-4 right-4 z-50 bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toastPass}</div>}
-      {toastCred  && <div className="fixed top-4 right-4 z-50 bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toastCred}</div>}
+      {toastDatos && <div className="fixed top-16 left-4 right-4 sm:left-auto z-[1001] text-center bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toastDatos}</div>}
+      {toastPass  && <div className="fixed top-16 left-4 right-4 sm:left-auto z-[1001] text-center bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toastPass}</div>}
 
-      <div className="max-w-2xl mx-auto p-6 space-y-6">
+      <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
         <h1 className="text-2xl font-bold text-gray-800">Mi perfil</h1>
 
         {/* Foto de perfil */}
-        <div className="bg-white rounded-2xl shadow p-6 flex items-center gap-6">
+        <div className="bg-white rounded-2xl shadow p-5 sm:p-6 flex items-center gap-4 sm:gap-6">
           <div className="relative">
             <Avatar usuario={usuario} size="lg" />
             <button onClick={() => fileRef.current?.click()}
@@ -139,8 +123,8 @@ export default function Perfil() {
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={subirFoto} />
           </div>
           <div>
-            <p className="font-bold text-gray-800 text-lg">{usuario?.nombre} {usuario?.apellidos}</p>
-            <p className="text-sm text-gray-500">{usuario?.email}</p>
+            <p className="font-bold text-gray-800 text-lg break-words">{usuario?.nombre} {usuario?.apellidos}</p>
+            <p className="text-sm text-gray-500 break-all">{usuario?.email}</p>
             <p className="text-xs text-gray-400 mt-1 capitalize">{usuario?.rol}</p>
             {subiendoFoto && <p className="text-xs text-blue-600 mt-1">Subiendo foto...</p>}
             {errorFoto    && <p className="text-xs text-red-500 mt-1">{errorFoto}</p>}
@@ -152,7 +136,7 @@ export default function Perfil() {
           <h2 className="font-semibold text-gray-700">Datos personales</h2>
           {errorDatos && <p className="text-red-600 text-sm">{errorDatos}</p>}
           <form onSubmit={guardarDatos} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Nombre *</label>
                 <input required value={form.nombre} onChange={e => setForm({...form, nombre: e.target.value})}
@@ -213,31 +197,7 @@ export default function Perfil() {
         </div>
 
         {/* Credencial estudiantil */}
-        {usuario?.es_estudiante ? (
-          <div className="bg-white rounded-2xl shadow p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-gray-700">Credencial estudiantil</h2>
-              <span className={`text-xs px-2 py-1 rounded-full font-medium
-                ${usuario.credencial_valida ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                {usuario.credencial_valida ? 'Validada' : 'Pendiente de validacion'}
-              </span>
-            </div>
-            {errorCred && <p className="text-red-600 text-sm">{errorCred}</p>}
-            <form onSubmit={subirCredencial} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">URL de tu credencial (imagen o PDF)</label>
-                <input value={credencial} onChange={e => setCredencial(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                <p className="text-xs text-gray-400 mt-1">Sube tu credencial a Google Drive, Dropbox o similar y pega el enlace aqui</p>
-              </div>
-              <button type="submit" disabled={subiendoCred}
-                className="w-full bg-blue-700 text-white py-2 rounded-xl text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition">
-                {subiendoCred ? 'Enviando...' : 'Enviar credencial'}
-              </button>
-            </form>
-          </div>
-        ) : null}
+        {(usuario?.rol === 'usuario' || usuario?.es_estudiante) ? <CredencialEstudiante /> : null}
       </div>
     </div>
   )

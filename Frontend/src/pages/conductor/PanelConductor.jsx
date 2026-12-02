@@ -487,7 +487,7 @@ export default function PanelConductor() {
 
       {/* Modal escaner QR */}
       {modalQR && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
             <h2 className="text-lg font-bold text-gray-800">Escanear boleto</h2>
             <EscanerQR onScan={verificarQR} onClose={() => setModalQR(false)} />
@@ -497,7 +497,7 @@ export default function PanelConductor() {
 
       {/* Modal incidencia */}
       {modalIncidencia && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold text-gray-800">
               Reportar incidencia

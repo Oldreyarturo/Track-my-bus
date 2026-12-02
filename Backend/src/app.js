@@ -24,8 +24,11 @@ import mantenimientoRoutes  from './routes/mantenimiento.routes.js';
 import analyticsRoutes      from './routes/analytics.routes.js';
 import notificacionesRoutes from './routes/notificaciones.routes.js';
 import pagosRoutes          from './routes/pagos.routes.js';
+import credencialesRoutes   from './routes/credenciales.routes.js';
+import soporteRoutes        from './routes/soporte.routes.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmetConfig);
 app.use(cors({
@@ -33,6 +36,8 @@ app.use(cors({
   credentials: true,
 }));
 app.use(cookieParser());
+// Las fotos de credencial viajan en base64: solo esa ruta acepta cuerpos grandes
+app.use('/api/credenciales', express.json({ limit: '5mb' }));
 app.use(express.json());
 app.use(morgan('dev'));
 
@@ -57,6 +62,8 @@ app.use('/api/analytics',      analyticsRoutes);
 app.use('/api/notificaciones', notificacionesRoutes);
 app.use('/api/incidencias',    incidenciasRoutes);
 app.use('/api/pagos',          pagosRoutes);
+app.use('/api/credenciales',   credencialesRoutes);
+app.use('/api/soporte',        soporteRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', ts: new Date() }));
 

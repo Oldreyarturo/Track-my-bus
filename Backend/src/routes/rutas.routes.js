@@ -11,4 +11,5 @@ router.put   ('/:id',          authenticate, authorize('admin','operador'), ctrl
 router.patch ('/:id',          authenticate, authorize('admin','operador'), ctrl.actualizar);
 router.delete('/:id',          authenticate, authorize('admin','operador'), ctrl.desactivar);
 router.put   ('/:id/polyline', authenticate, authorize('admin','operador'), ctrl.guardarPolyline);
+router.put   ('/:id/paradas',  authenticate, authorize('admin','operador'), ctrl.guardarParadas);
 export default router;

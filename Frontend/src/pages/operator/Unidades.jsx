@@ -133,14 +133,14 @@ export default function Unidades() {
       {toast && (
         <div className="fixed top-4 right-4 z-50 bg-green-600 text-white px-4 py-2 rounded-xl shadow-lg text-sm">{toast}</div>
       )}
-      <div className="max-w-6xl mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/dashboard" className="text-blue-700 hover:underline text-sm">← Dashboard</Link>
             <h1 className="text-2xl font-bold text-gray-800">Unidades</h1>
             <span className="text-sm text-gray-400">({unidadesFiltradas.length})</span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button onClick={() => exportarCSV(unidadesFiltradas)}
               className="border border-gray-300 text-gray-600 px-3 py-2 rounded-xl text-sm hover:bg-gray-50 transition">
               Exportar CSV
@@ -181,8 +181,8 @@ export default function Unidades() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="bg-white rounded-2xl shadow overflow-x-auto">
+          <table className="w-full text-sm min-w-[640px]">
             <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
               <tr>
                 {[["numero_economico","No. Economico"],["placa","Placa"],["marca","Marca / Modelo"],
@@ -262,7 +262,7 @@ export default function Unidades() {
 
       {/* Modal crear unidad */}
       {modal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold">Nueva unidad</h2>
             {error && <p className="text-red-600 text-sm">{error}</p>}
@@ -277,7 +277,7 @@ export default function Unidades() {
                   onChange={(e) => setForm({...form, [f]: e.target.value})}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
               ))}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input placeholder="Anio" type="number"
                   min={ANIO_MIN} max={ANIO_MAX}
                   value={form.anio} onChange={(e) => setForm({...form, anio: e.target.value})}
@@ -307,7 +307,7 @@ export default function Unidades() {
 
       {/* Modal editar unidad */}
       {modalEditar && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold">Editar unidad</h2>
             {error && <p className="text-red-600 text-sm">{error}</p>}
@@ -317,7 +317,7 @@ export default function Unidades() {
                   onChange={(e) => setModalEditar({...modalEditar, [f]: e.target.value})}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
               ))}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input placeholder="Anio" type="number"
                   min={ANIO_MIN} max={ANIO_MAX}
                   value={modalEditar.anio || ""} onChange={(e) => setModalEditar({...modalEditar, anio: e.target.value})}

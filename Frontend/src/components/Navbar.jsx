@@ -1,58 +1,98 @@
-import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import Notificaciones from "./Notificaciones";
 
 export default function Navbar() {
   const { usuario, logout } = useAuth();
   const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
 
   const handleLogout = async () => {
+    setMenu(false);
     await logout();
     navigate("/login");
   };
 
-  const esAdmin    = usuario?.rol === "admin";
-  const esOperador = usuario?.rol === "operador";
+  const esAdmin     = usuario?.rol === "admin";
+  const esOperador  = usuario?.rol === "operador";
   const esConductor = usuario?.rol === "conductor";
+  const esStaff     = esAdmin || esOperador;
+
+  const links = usuario ? [
+    { to: "/", label: "Mapa", end: true },
+    esStaff     && { to: "/dashboard", label: "Dashboard" },
+    esConductor && { to: "/conductor", label: "Mi panel" },
+    usuario.es_estudiante == 1 && usuario.credencial_valida && { to: "/boletos", label: "Mis boletos" },
+    { to: "/soporte", label: "Soporte" },
+    { to: "/perfil",  label: "Mi perfil", desktop: usuario.nombre },
+  ].filter(Boolean) : [];
+
+  const claseLink = ({ isActive }) =>
+    `px-3 py-2 rounded-lg transition ${isActive ? "bg-blue-800 font-semibold" : "hover:bg-blue-600"}`;
 
   return (
-    <nav className="bg-blue-700 text-white px-4 py-3 flex items-center justify-between shadow-md">
-      <Link to="/" className="flex items-center gap-2 font-bold text-lg">
-        Track My Bus
-      </Link>
+    <nav className="bg-blue-700 text-white shadow-md sticky top-0 z-[1000]">
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+        <Link to="/" className="flex items-center gap-2 font-bold text-lg whitespace-nowrap">
+          <span aria-hidden>🚌</span> Track My Bus
+        </Link>
 
-      <div className="flex items-center gap-4 text-sm">
         {!usuario ? (
-          <>
-            <Link to="/login" className="hover:underline">
-              Iniciar sesion
+          <div className="flex items-center gap-2 text-sm">
+            <Link to="/login" className="px-3 py-2 rounded-lg hover:bg-blue-600 whitespace-nowrap">
+              Iniciar sesión
             </Link>
             <Link to="/registro"
-              className="bg-white text-blue-700 px-3 py-1 rounded-full font-semibold hover:bg-blue-50">
+              className="bg-white text-blue-700 px-3 py-1.5 rounded-full font-semibold hover:bg-blue-50 whitespace-nowrap">
               Registrarse
             </Link>
-          </>
+          </div>
         ) : (
-          <>
-            {(esAdmin || esOperador) && (
-              <Link to="/dashboard" className="hover:underline">Dashboard</Link>
-            )}
-            {esConductor && (
-              <Link to="/conductor" className="hover:underline">Mi panel</Link>
-            )}
-            {usuario.es_estudiante == 1 && usuario.credencial_valida && (
-              <Link to="/boletos" className="hover:underline">Mis boletos</Link>
-            )}
-            <Link to="/" className="hover:underline">Mapa</Link>
-            <Link to="/perfil" className="hover:underline opacity-75">
-              {usuario.nombre}
-            </Link>
+          <div className="flex items-center gap-1">
+            {/* Escritorio */}
+            <div className="hidden md:flex items-center gap-1 text-sm">
+              {links.map(l => (
+                <NavLink key={l.to} to={l.to} end={l.end} className={claseLink}>{l.desktop || l.label}</NavLink>
+              ))}
+            </div>
+
+            <Notificaciones />
+
             <button onClick={handleLogout}
-              className="bg-white text-blue-700 px-3 py-1 rounded-full font-semibold hover:bg-blue-50">
+              className="hidden md:block ml-1 bg-white text-blue-700 px-3 py-1.5 rounded-full text-sm font-semibold hover:bg-blue-50">
               Salir
             </button>
-          </>
+
+            {/* Boton hamburguesa (movil) */}
+            <button onClick={() => setMenu(m => !m)} aria-label="Abrir menu" aria-expanded={menu}
+              className="md:hidden w-10 h-10 flex items-center justify-center rounded-full hover:bg-blue-600">
+              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                {menu ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Menu movil */}
+      {usuario && menu && (
+        <div className="md:hidden border-t border-blue-600 px-3 pb-3 pt-2 space-y-1 text-base">
+          <p className="px-3 py-2 text-sm text-blue-100 truncate">
+            {usuario.nombre} {usuario.apellidos} · <span className="capitalize">{usuario.rol}</span>
+          </p>
+          {links.map(l => (
+            <NavLink key={l.to} to={l.to} end={l.end} onClick={() => setMenu(false)}
+              className={({ isActive }) => `block ${claseLink({ isActive })}`}>
+              {l.label}
+            </NavLink>
+          ))}
+          <button onClick={handleLogout}
+            className="w-full mt-2 bg-white text-blue-700 py-2.5 rounded-xl font-semibold hover:bg-blue-50">
+            Cerrar sesion
+          </button>
+        </div>
+      )}
     </nav>
   );
 }

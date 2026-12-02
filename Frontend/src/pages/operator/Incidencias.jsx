@@ -39,16 +39,16 @@ export default function Incidencias() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
+      <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/dashboard" className="text-blue-700 hover:underline text-sm">← Dashboard</Link>
             <h1 className="text-2xl font-bold text-gray-800">Incidencias</h1>
           </div>
 
           {/* Filtros */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {[
               { value: 'activa',   label: '⚠️ Activas' },
               { value: 'resuelta', label: '✅ Resueltas' },

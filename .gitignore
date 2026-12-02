@@ -138,8 +138,11 @@ Thumbs.db
 
 # Temporary files
 *.tmp
-<<<<<<< HEAD
-*.temp.env
-=======
 *.temp
->>>>>>> origin/master
+*.temp.env
+
+# Secrets, private keys & local host notes
+HOST.md
+*.key
+*.pem
+docker/nginx/certs/*.key

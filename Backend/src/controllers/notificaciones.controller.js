@@ -4,7 +4,7 @@ import { encrypt } from '../utils/crypto.js';
 export async function listar(req, res, next) {
   try {
     const [rows] = await pool.query(
-      `SELECT * FROM notificaciones WHERE usuario_id=? ORDER BY created_at DESC LIMIT 50`,
+      `SELECT * FROM notificaciones WHERE usuario_id=? ORDER BY created_at DESC, id DESC LIMIT 50`,
       [req.user.id]
     );
     res.json(rows);

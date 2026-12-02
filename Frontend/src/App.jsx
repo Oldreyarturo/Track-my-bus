@@ -19,6 +19,9 @@ import Estudiantes from "./pages/operator/Estudiantes";
 import Usuarios from "./pages/operator/Usuarios";
 import Perfil from "./pages/public/Perfil";
 import Empresas from "./pages/operator/Empresas";
+import Zonas from "./pages/operator/Zonas";
+import Soporte from "./pages/public/Soporte";
+import SoporteTicket from "./pages/public/SoporteTicket";
 
 export default function App() {
   const { usuario } = useAuth();
@@ -137,6 +140,30 @@ export default function App() {
         element={
           <ProtectedRoute roles={["admin"]}>
             <Empresas />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard/zonas"
+        element={
+          <ProtectedRoute roles={["admin"]}>
+            <Zonas />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/soporte"
+        element={
+          <ProtectedRoute roles={["admin", "operador", "conductor", "usuario"]}>
+            <Soporte />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/soporte/:id"
+        element={
+          <ProtectedRoute roles={["admin", "operador", "conductor", "usuario"]}>
+            <SoporteTicket />
           </ProtectedRoute>
         }
       />

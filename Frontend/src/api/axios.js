@@ -1,7 +1,7 @@
 // src/api/axios.js
 import axios from 'axios'
 
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/+$/, '')
 
 const api = axios.create({
   baseURL:         `${BASE}/api`,
@@ -35,7 +35,10 @@ api.interceptors.response.use(
   err => {
     if (err.response?.status === 401) {
       localStorage.removeItem('usuario')
-      window.location.href = '/login'
+      const path = window.location.pathname
+      if (path !== '/login' && path !== '/registro' && path !== '/') {
+        window.location.href = '/login'
+      }
     }
     if (err.response?.status === 403) {
       csrfToken = null

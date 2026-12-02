@@ -35,7 +35,11 @@ export async function crear(req, res, next) {
 
 export async function cerrar(req, res, next) {
   try {
+    const [[asig]] = await pool.query('SELECT unidad_id FROM asignaciones WHERE id=?', [req.params.id]);
     await pool.query('UPDATE asignaciones SET activo=0, fin=NOW() WHERE id=?', [req.params.id]);
+    if (asig?.unidad_id) {
+      await pool.query('UPDATE posicion_actual SET conductor_activo=0 WHERE unidad_id=?', [asig.unidad_id]);
+    }
     res.json({ message: 'Asignación cerrada' });
   } catch(err) { next(err); }
 }

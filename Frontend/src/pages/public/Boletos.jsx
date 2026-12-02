@@ -7,7 +7,9 @@ import { useAuth } from "../../context/AuthContext";
 import api from "../../api/axios";
 import Navbar from "../../components/Navbar";
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+// Si falta la clave publica (p. ej. en local sin .env.local) no se intenta cargar Stripe
+const STRIPE_KEY    = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
+const stripePromise = STRIPE_KEY ? loadStripe(STRIPE_KEY) : null;
 
 const CARD_STYLE = {
   style: {
@@ -102,7 +104,7 @@ function FormularioPago({ ruta, onSuccess, onCancel }) {
     setError(''); setLoading(true);
     try {
       const { data: intentData } = await api.post('/pagos/create-payment-intent', {
-        monto: ruta.precio, ruta_nombre: ruta.nombre,
+        ruta_id: ruta.id, monto: ruta.precio, ruta_nombre: ruta.nombre,
       });
       const { error: stripeError, paymentIntent } = await stripe.confirmCardPayment(
         intentData.clientSecret,
@@ -110,14 +112,9 @@ function FormularioPago({ ruta, onSuccess, onCancel }) {
       );
       if (stripeError) { setError(stripeError.message); return; }
       if (paymentIntent.status === 'succeeded') {
-        const ahora = new Date();
-        const unMes = new Date();
-        unMes.setMonth(unMes.getMonth() + 1);
         await api.post('/boletos/comprar', {
-          ruta_id:      ruta.id,
-          valido_desde: ahora.toISOString(),
-          valido_hasta: unMes.toISOString(),
-          precio:       ruta.precio,
+          ruta_id:           ruta.id,
+          payment_intent_id: paymentIntent.id,
         });
         onSuccess();
       }
@@ -183,7 +180,7 @@ function ModalQR({ boleto, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4 text-center">
         <h2 className="text-lg font-bold text-gray-800">Boleto QR</h2>
         <p className="text-sm text-gray-500 font-medium">{boleto.ruta}</p>
@@ -230,7 +227,7 @@ function ModalCompra({ rutas, onClose, onSuccess }) {
   const handleExito = () => { setPagoExitoso(true); onSuccess(); setTimeout(() => onClose(), 2500); };
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
         {pagoExitoso ? (
           <div className="text-center py-8 space-y-2">
@@ -270,7 +267,14 @@ function ModalCompra({ rutas, onClose, onSuccess }) {
                 </div>
               </div>
             )}
-            {paso === 2 && rutaSel && (
+            {paso === 2 && rutaSel && !stripePromise && (
+              <div className="bg-red-50 text-red-700 text-sm rounded-lg px-3 py-2 space-y-1">
+                <p className="font-semibold">Pagos no configurados</p>
+                <p>Falta <code>VITE_STRIPE_PUBLIC_KEY</code>. En local, crea <code>Frontend/.env.local</code> con tu clave <code>pk_test_...</code> y reinicia <code>npm run dev</code>.</p>
+                <button type="button" onClick={() => setPaso(1)} className="underline">Volver</button>
+              </div>
+            )}
+            {paso === 2 && rutaSel && stripePromise && (
               <Elements stripe={stripePromise}>
                 <FormularioPago ruta={rutaSel} onSuccess={handleExito} onCancel={() => setPaso(1)} />
               </Elements>
@@ -283,7 +287,7 @@ function ModalCompra({ rutas, onClose, onSuccess }) {
 }
 
 export default function Boletos() {
-  const { usuario } = useAuth();
+  const { usuario, actualizarUsuario } = useAuth();
   const [boletos,     setBoletos]     = useState([]);
   const [rutas,       setRutas]       = useState([]);
   const [modalCompra, setModalCompra] = useState(false);
@@ -300,6 +304,14 @@ export default function Boletos() {
   };
 
   useEffect(() => { cargar(); }, []);
+
+  // El estado de la credencial puede cambiar mientras la sesion esta abierta
+  // (un admin la aprueba): se toma siempre del servidor.
+  useEffect(() => {
+    api.get('/auth/me').then(({ data }) => {
+      actualizarUsuario({ es_estudiante: data.es_estudiante, credencial_valida: data.credencial_valida });
+    }).catch(() => null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const puedeComprar     = usuario?.es_estudiante && usuario?.credencial_valida;
   const boletosFiltrados = filtro === 'todos' ? boletos : boletos.filter(b => b.estado === filtro);
@@ -321,8 +333,8 @@ export default function Boletos() {
         {!puedeComprar && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-4 text-sm text-yellow-800">
             {!usuario?.es_estudiante
-              ? 'Solo estudiantes pueden comprar boletos con descuento.'
-              : 'Tu credencial estudiantil esta pendiente de validacion por un administrador.'}
+              ? <>Solo estudiantes pueden comprar boletos con descuento. Valida tu credencial en <a href="/perfil" className="underline font-semibold">Mi perfil</a>.</>
+              : <>Tu credencial estudiantil aun no esta validada. Revisa su estado en <a href="/perfil" className="underline font-semibold">Mi perfil</a>.</>}
           </div>
         )}
 

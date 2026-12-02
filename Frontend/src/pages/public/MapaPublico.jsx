@@ -41,11 +41,26 @@ function distanciaKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
 }
 
+function formatHoraActualizacion(iso) {
+  if (!iso) return 'Sin registro'
+  const fecha = new Date(iso)
+  if (Number.isNaN(fecha.getTime())) return 'Sin registro'
+  const seg = Math.max(0, Math.round((Date.now() - fecha.getTime()) / 1000))
+  const hora = fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  if (seg < 60) return `${hora} (hace ${seg} s)`
+  const min = Math.round(seg / 60)
+  return `${hora} (hace ${min} min)`
+}
+
+function buildEtaConVentana(minutos) {
+  const eta = Math.max(1, Math.round(minutos))
+  const margen = Math.max(1, Math.round(eta * 0.2))
+  return { eta, min: Math.max(1, eta - margen), max: eta + margen }
+}
+
 /**
- * Calcula el ETA siguiendo los puntos de la polyline de la ruta.
- * 1. Encuentra el punto de la polyline mas cercano al bus
- * 2. Desde ese punto suma las distancias hasta la parada siguiendo la ruta
- * 3. Divide entre la velocidad del bus
+ * Calcula el ETA siguiendo los puntos de la polyline de la ruta,
+ * acompañado de su ventana de confianza (±20%).
  */
 function calcularETAPolyline(bus, parada, polylinePuntos) {
   if (!bus || !parada || !polylinePuntos?.length) return null
@@ -55,7 +70,7 @@ function calcularETAPolyline(bus, parada, polylinePuntos) {
   // Si no hay polyline usa linea recta
   if (polylinePuntos.length < 2) {
     const dist = distanciaKm(bus.latitud, bus.longitud, parada.latitud, parada.longitud)
-    return Math.round((dist / vel) * 60)
+    return buildEtaConVentana((dist / vel) * 60)
   }
 
   // Encontrar el indice del punto de la polyline mas cercano al bus
@@ -93,7 +108,7 @@ function calcularETAPolyline(bus, parada, polylinePuntos) {
     parada.latitud, parada.longitud
   )
 
-  return Math.round((distTotal / vel) * 60)
+  return buildEtaConVentana((distTotal / vel) * 60)
 }
 
 function FlyTo({ target }) {
@@ -114,9 +129,27 @@ export default function MapaPublico() {
   const [loading,   setLoading]   = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const [busqueda,  setBusqueda]  = useState('')
+  const [tipoFiltro, setTipoFiltro] = useState('todas')
+  const [soloAccesible, setSoloAccesible] = useState(false)
+  const [miUbicacion, setMiUbicacion] = useState(null)
+  const [ordenCercanas, setOrdenCercanas] = useState(false)
   const [flyTarget, setFlyTarget] = useState(null)
   const [paradaSel, setParadaSel] = useState(null)
   const intervalRef = useRef(null)
+
+  const ubicarme = () => {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      p => {
+        const coords = [p.coords.latitude, p.coords.longitude]
+        setMiUbicacion(coords)
+        setOrdenCercanas(true)
+        setFlyTarget(coords)
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
 
   const cargarUnidades = async () => {
     try {
@@ -158,12 +191,16 @@ export default function MapaPublico() {
   }
 
   const rutasFiltradas = useMemo(() => {
-    if (!busqueda.trim()) return rutas
-    return rutas.filter(r =>
-      r.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
-      (r.clave || '').toLowerCase().includes(busqueda.toLowerCase())
-    )
-  }, [rutas, busqueda])
+    return rutas.filter(r => {
+      if (tipoFiltro !== 'todas' && r.tipo !== tipoFiltro) return false
+      if (soloAccesible && !r.accesible) return false
+      if (!busqueda.trim()) return true
+      return (
+        r.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
+        (r.clave || '').toLowerCase().includes(busqueda.toLowerCase())
+      )
+    })
+  }, [rutas, busqueda, tipoFiltro, soloAccesible])
 
   // Buses activos en la ruta seleccionada
   const busesEnRuta = useMemo(() => {
@@ -176,30 +213,63 @@ export default function MapaPublico() {
     horarios: horarios.filter(h => h.dia_semana === Number(val)),
   })).filter(d => d.horarios.length > 0)
 
-  // ETA por parada usando polyline
+  // ETA con ventana de confianza por parada usando polyline
   const etaPorParada = useMemo(() => {
     const map = {}
     paradas.forEach(parada => {
       if (!busesEnRuta.length) { map[parada.id] = null; return }
-      // Tomar el ETA minimo entre todos los buses activos en la ruta
       const etas = busesEnRuta
         .map(bus => calcularETAPolyline(bus, parada, polyline))
-        .filter(e => e !== null && e >= 0)
-      map[parada.id] = etas.length ? Math.min(...etas) : null
+        .filter(Boolean)
+      if (!etas.length) { map[parada.id] = null; return }
+      etas.sort((a, b) => a.eta - b.eta)
+      map[parada.id] = etas[0]
     })
     return map
   }, [paradas, busesEnRuta, polyline])
+
+  // Paradas ordenadas por distancia si el usuario activo "Cercanas"
+  const paradasMostradas = useMemo(() => {
+    const conDist = paradas.map(p => ({
+      ...p,
+      distMetros: miUbicacion
+        ? Math.round(distanciaKm(miUbicacion[0], miUbicacion[1], p.latitud, p.longitud) * 1000)
+        : null,
+    }))
+    if (ordenCercanas && miUbicacion) {
+      return [...conDist].sort((a, b) => (a.distMetros ?? Infinity) - (b.distMetros ?? Infinity))
+    }
+    return conDist
+  }, [paradas, miUbicacion, ordenCercanas])
 
   return (
     <div className="flex flex-col h-screen">
       <Navbar />
 
-      {/* Barra de rutas con busqueda */}
+      {/* Barra de rutas con busqueda y filtros */}
       <div className="bg-white border-b px-4 py-2 space-y-2">
-        <div className="flex gap-2 items-center">
+        <div className="flex gap-2 items-center flex-wrap sm:flex-nowrap">
           <input type="text" placeholder="Buscar ruta..."
             value={busqueda} onChange={e => setBusqueda(e.target.value)}
-            className="border rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-40" />
+            className="border rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-36" />
+          <select value={tipoFiltro} onChange={e => setTipoFiltro(e.target.value)}
+            aria-label="Filtrar por tipo de ruta"
+            className="border rounded-lg px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="todas">Todas</option>
+            <option value="urbana">Urbana</option>
+            <option value="suburbana">Suburbana</option>
+            <option value="foranea">Foránea</option>
+          </select>
+          <button type="button" onClick={() => setSoloAccesible(v => !v)}
+            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition shrink-0
+              ${soloAccesible ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-600 border-gray-300 hover:border-green-400'}`}>
+            Accesible
+          </button>
+          <button type="button" onClick={ubicarme}
+            className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition shrink-0
+              ${ordenCercanas ? 'bg-blue-700 text-white border-blue-700' : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'}`}>
+            Cercanas
+          </button>
           <div className="flex gap-2 overflow-x-auto flex-1">
             {rutasFiltradas.map(r => (
               <button key={r.id} onClick={() => seleccionarRuta(r)}
@@ -242,7 +312,7 @@ export default function MapaPublico() {
                       'bg-orange-50 text-orange-700'}`}>
                     {rutaSel.tipo}
                   </span>
-                  {rutaSel.accesible && <span className="text-green-600 text-xs">Accesible</span>}
+                  {!!rutaSel.accesible && <span className="text-green-600 text-xs">Accesible</span>}
                 </div>
               </div>
               <button onClick={() => { setPanelOpen(false); setRutaSel(null); setPolyline([]); setParadas([]); setHorarios([]); setParadaSel(null) }}
@@ -275,24 +345,33 @@ export default function MapaPublico() {
                     <p className="text-xs text-gray-400 mb-2">Sin buses activos en esta ruta</p>
                   )}
                   <div className="space-y-1">
-                    {paradas.map(p => {
-                      const eta = etaPorParada[p.id]
+                    {paradasMostradas.map(p => {
+                      const etaObj = etaPorParada[p.id]
                       return (
                         <button key={p.id}
                           onClick={() => { setParadaSel(p); setFlyTarget([p.latitud, p.longitud]) }}
                           className={`w-full flex items-center justify-between text-sm py-2 px-3 rounded-lg text-left transition
                             ${paradaSel?.id === p.id ? 'bg-blue-50 border border-blue-200' : 'hover:bg-gray-50'}`}>
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="shrink-0">{p.es_terminal ? '🏁' : '•'}</span>
-                            <span className="truncate text-gray-700">{p.nombre}</span>
-                            {p.accesible && <span className="text-green-500 text-xs shrink-0">Accesible</span>}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="shrink-0">{p.es_terminal ? '🏁' : '•'}</span>
+                              <span className="truncate text-gray-700">{p.nombre}</span>
+                              {!!p.accesible && <span className="text-green-500 text-xs shrink-0">Accesible</span>}
+                            </div>
+                            {p.distMetros !== null && (
+                              <p className="text-[11px] text-gray-400 pl-4">
+                                {p.distMetros < 1000 ? `${p.distMetros} m` : `${(p.distMetros / 1000).toFixed(1)} km`}
+                                {' · '}~{Math.max(1, Math.round(p.distMetros / 80))} min caminando
+                              </p>
+                            )}
                           </div>
-                          {eta !== null ? (
+                          {etaObj ? (
                             <span className={`shrink-0 ml-2 text-xs font-semibold px-2 py-0.5 rounded-full
-                              ${eta <= 5  ? 'bg-green-100 text-green-700'   :
-                                eta <= 15 ? 'bg-yellow-100 text-yellow-700' :
-                                'bg-gray-100 text-gray-500'}`}>
-                              {eta} min
+                              ${etaObj.eta <= 5  ? 'bg-green-100 text-green-700'   :
+                                etaObj.eta <= 15 ? 'bg-yellow-100 text-yellow-700' :
+                                'bg-gray-100 text-gray-500'}`}
+                              title={`Ventana de confianza: ${etaObj.min}–${etaObj.max} min`}>
+                              {etaObj.min}–{etaObj.max} min
                             </span>
                           ) : null}
                         </button>
@@ -317,7 +396,7 @@ export default function MapaPublico() {
                             className={`flex items-center justify-between px-3 py-1.5 rounded-lg text-sm
                               ${h.es_hora_pico ? 'bg-red-50 border border-red-100' : 'bg-gray-50'}`}>
                             <div className="flex items-center gap-2">
-                              {h.es_hora_pico && <span className="text-red-500 text-xs">Pico</span>}
+                              {!!h.es_hora_pico && <span className="text-red-500 text-xs">Pico</span>}
                               <span className="font-mono font-semibold text-blue-700">{h.hora_salida}</span>
                               <span className="text-gray-400 text-xs">→</span>
                               <span className="font-mono text-gray-600 text-xs">{h.hora_llegada}</span>
@@ -356,11 +435,11 @@ export default function MapaPublico() {
                 <Popup>
                   <div className="text-sm space-y-1">
                     <p className="font-bold">{p.nombre}</p>
-                    {p.es_terminal && <p className="text-blue-600 text-xs">Terminal</p>}
+                    {!!p.es_terminal && <p className="text-blue-600 text-xs">Terminal</p>}
                     {p.accesible   && <p className="text-green-600 text-xs">Accesible</p>}
-                    {etaPorParada[p.id] !== null && etaPorParada[p.id] !== undefined ? (
+                    {etaPorParada[p.id] ? (
                       <p className="text-orange-600 text-xs font-semibold">
-                        Bus en aprox. {etaPorParada[p.id]} min
+                        Bus en ~{etaPorParada[p.id].eta} min (ventana {etaPorParada[p.id].min}–{etaPorParada[p.id].max} min)
                       </p>
                     ) : busesEnRuta.length === 0 ? (
                       <p className="text-gray-400 text-xs">Sin buses activos</p>
@@ -377,6 +456,9 @@ export default function MapaPublico() {
                     <p className="font-bold">{u.ruta || 'Sin ruta'}</p>
                     <p>{u.numero_economico} — {u.placa}</p>
                     <p className="text-blue-700">{Number(u.velocidad_kmh || 0).toFixed(1)} km/h</p>
+                    <p className="text-xs text-gray-500">
+                      Actualizado: {formatHoraActualizacion(u.updated_at)}
+                    </p>
                   </div>
                 </Popup>
               </Marker>

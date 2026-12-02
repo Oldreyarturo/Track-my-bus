@@ -70,10 +70,10 @@ export default function Horarios() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
+      <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/dashboard" className="text-blue-700 hover:underline text-sm">← Dashboard</Link>
             <h1 className="text-2xl font-bold text-gray-800">Horarios</h1>
           </div>
@@ -108,11 +108,11 @@ export default function Horarios() {
           ) : (
             <div className="space-y-4">
               {horariosPorDia.map(dia => (
-                <div key={dia.value} className="bg-white rounded-2xl shadow overflow-hidden">
+                <div key={dia.value} className="bg-white rounded-2xl shadow overflow-x-auto">
                   <div className="bg-blue-700 text-white px-4 py-2 font-semibold text-sm">
                     {dia.label}
                   </div>
-                  <table className="w-full text-sm">
+                  <table className="w-full text-sm min-w-[640px]">
                     <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
                       <tr>
                         <th className="px-4 py-2 text-left">Salida</th>
@@ -151,7 +151,7 @@ export default function Horarios() {
 
       {/* Modal agregar horario */}
       {modal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold text-gray-800">Agregar horario</h2>
             {error && <p className="text-red-600 text-sm">{error}</p>}
@@ -163,7 +163,7 @@ export default function Horarios() {
                   {DIAS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-600 mb-1">Hora salida</label>
                   <input type="time" required value={form.hora_salida}

@@ -1,19 +1,48 @@
 // src/controllers/boletos.controller.js
 // Controlador de boletos con integridad HMAC y firma digital ECDSA.
 
+import Stripe from 'stripe';
 import pool   from '../config/db.js';
 import crypto from 'crypto';
+import { encrypt }                             from '../utils/crypto.js';
 import { buildSignedToken, verifySignedToken } from '../utils/hmac.utils.js';
 import { signTicket, verifyTicket }            from '../utils/ticket-signer.utils.js';
 
+const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
+
 export async function comprar(req, res, next) {
-  const { ruta_id, precio } = req.body;
-  if (!ruta_id || precio === undefined || precio === null)
-    return res.status(400).json({ error: 'ruta_id y precio son requeridos' });
+  const { ruta_id, payment_intent_id } = req.body;
+  if (!ruta_id)
+    return res.status(400).json({ error: 'ruta_id es requerido' });
 
   const [u] = await pool.query('SELECT es_estudiante, credencial_valida FROM usuarios WHERE id=?', [req.user.id]);
   if (!u[0]?.es_estudiante || !u[0]?.credencial_valida)
     return res.status(403).json({ error: 'Solo estudiantes con credencial validada pueden comprar boletos' });
+
+  const [[ruta]] = await pool.query('SELECT id, precio FROM rutas WHERE id = ? AND activo = 1', [ruta_id]);
+  if (!ruta)
+    return res.status(404).json({ error: 'Ruta no encontrada o inactiva' });
+
+  const precioReal = Number(ruta.precio);
+  if (!Number.isFinite(precioReal) || precioReal <= 0)
+    return res.status(400).json({ error: 'La ruta no tiene una tarifa valida configurada' });
+
+  // Verificar el pago en Stripe cuando Stripe esta configurado
+  let referenciaEncriptada = null;
+  if (stripe) {
+    if (!payment_intent_id)
+      return res.status(400).json({ error: 'Se requiere payment_intent_id confirmado de Stripe' });
+    try {
+      const pi = await stripe.paymentIntents.retrieve(payment_intent_id);
+      if (pi.status !== 'succeeded')
+        return res.status(402).json({ error: `El pago no esta completado (estado: ${pi.status})` });
+      if (pi.amount < Math.round(precioReal * 100))
+        return res.status(400).json({ error: 'El monto pagado no coincide con la tarifa de la ruta' });
+      referenciaEncriptada = encrypt(pi.id);
+    } catch {
+      return res.status(400).json({ error: 'No se pudo verificar el pago en Stripe' });
+    }
+  }
 
   const [activos] = await pool.query(
     `SELECT id FROM boletos
@@ -32,12 +61,13 @@ export async function comprar(req, res, next) {
     const [r] = await conn.query(
       `INSERT INTO boletos (usuario_id, ruta_id, qr_token, precio, estado, valido_desde, valido_hasta)
        VALUES (?, ?, ?, ?, 'pagado', NOW(), DATE_ADD(NOW(), INTERVAL 1 MONTH))`,
-      [req.user.id, ruta_id, qr_token, precio]
+      [req.user.id, ruta_id, qr_token, precioReal]
     );
 
     await conn.query(
-      `INSERT INTO pagos (boleto_id, usuario_id, monto, metodo, estado) VALUES (?, ?, ?, 'tarjeta', 'completado')`,
-      [r.insertId, req.user.id, precio]
+      `INSERT INTO pagos (boleto_id, usuario_id, monto, metodo, referencia, estado)
+       VALUES (?, ?, ?, 'tarjeta', ?, 'completado')`,
+      [r.insertId, req.user.id, precioReal, referenciaEncriptada]
     );
     await conn.commit();
 
@@ -159,10 +189,13 @@ export async function validar(req, res, next) {
     if (!verifyTicket(payload, firma))
       return res.status(403).json({ error: 'Firma digital invalida', valido: false });
 
-    await pool.query(
-      `UPDATE boletos SET estado='usado', usado_at=NOW(), unidad_id=? WHERE id=?`,
+    const [upd] = await pool.query(
+      `UPDATE boletos SET estado='usado', usado_at=NOW(), unidad_id=?
+       WHERE id=? AND estado='pagado'`,
       [unidad_id, b.id]
     );
+    if (upd.affectedRows === 0)
+      return res.status(409).json({ error: 'Este boleto ya fue utilizado', valido: false });
     res.json({ valido: true, mensaje: 'Boleto validado correctamente', boleto_id: b.id });
   } catch(err) { next(err); }
 }

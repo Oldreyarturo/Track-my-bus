@@ -1,36 +1,51 @@
 // src/controllers/pagos.controller.js
-// La referencia de Stripe se cifra con AES-256-GCM antes de persistir en DB.
+// Crea PaymentIntents calculando el monto desde la tabla rutas en el servidor
+// y descifra referencias de Stripe guardadas con AES-256-GCM.
 
 import Stripe from 'stripe';
 import pool   from '../config/db.js';
-import { encrypt, decrypt } from '../utils/crypto.js';
+import { decrypt } from '../utils/crypto.js';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 export async function crearPaymentIntent(req, res, next) {
-  const { monto, ruta_nombre } = req.body;
-  if (!monto) return res.status(400).json({ error: 'monto es requerido' });
+  const { ruta_id, monto: montoCliente, ruta_nombre } = req.body;
   try {
+    let montoFinal = Number(montoCliente);
+    let descripcionRuta = ruta_nombre || 'Track My Bus';
+
+    if (ruta_id) {
+      const [[ruta]] = await pool.query(
+        'SELECT nombre, precio FROM rutas WHERE id = ? AND activo = 1',
+        [ruta_id]
+      );
+      if (!ruta) return res.status(404).json({ error: 'Ruta no encontrada o inactiva' });
+      montoFinal = Number(ruta.precio);
+      descripcionRuta = ruta.nombre;
+    }
+
+    if (!Number.isFinite(montoFinal) || montoFinal <= 0)
+      return res.status(400).json({ error: 'ruta_id o monto valido es requerido' });
+
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(monto * 100),
+      amount: Math.round(montoFinal * 100),
       currency: 'mxn',
-      description: `Boleto estudiantil - ${ruta_nombre || 'Track My Bus'}`,
+      description: `Boleto estudiantil - ${descripcionRuta}`,
+      metadata: {
+        usuario_id: String(req.user.id),
+        ...(ruta_id ? { ruta_id: String(ruta_id) } : {}),
+      },
       automatic_payment_methods: { enabled: true },
     });
 
-    // Cifrar el payment intent ID antes de guardarlo en la columna referencia.
-    const referenciaEncriptada = encrypt(paymentIntent.id);
-    await pool.query(
-      `INSERT INTO pagos (boleto_id, usuario_id, monto, metodo, referencia, estado)
-       SELECT b.id, b.usuario_id, ?, 'tarjeta', ?, 'pendiente'
-       FROM boletos b
-       WHERE b.usuario_id = ? AND b.estado = 'pagado'
-       ORDER BY b.created_at DESC LIMIT 1`,
-      [monto, referenciaEncriptada, req.user.id]
-    );
-
-    res.json({ clientSecret: paymentIntent.client_secret });
-  } catch(err) { next(err); }
+    res.json({
+      clientSecret:    paymentIntent.client_secret,
+      paymentIntentId: paymentIntent.id,
+      monto:           montoFinal,
+    });
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function obtenerReferencia(req, res, next) {
@@ -41,5 +56,7 @@ export async function obtenerReferencia(req, res, next) {
     );
     if (!rows.length) return res.status(404).json({ error: 'Pago no encontrado' });
     res.json({ referencia: decrypt(rows[0].referencia) });
-  } catch(err) { next(err); }
+  } catch (err) {
+    next(err);
+  }
 }

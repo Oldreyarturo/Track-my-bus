@@ -52,9 +52,9 @@ export default function Mantenimiento() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/dashboard" className="text-blue-700 hover:underline text-sm">← Dashboard</Link>
             <h1 className="text-2xl font-bold text-gray-800">Mantenimiento</h1>
           </div>
@@ -65,7 +65,7 @@ export default function Mantenimiento() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {['ordenes','alertas'].map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-4 py-2 rounded-xl text-sm font-medium transition
@@ -76,8 +76,8 @@ export default function Mantenimiento() {
         </div>
 
         {tab === 'ordenes' && (
-          <div className="bg-white rounded-2xl shadow overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="bg-white rounded-2xl shadow overflow-x-auto">
+            <table className="w-full text-sm min-w-[640px]">
               <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
                 <tr>
                   <th className="px-4 py-3 text-left">Unidad</th>
@@ -146,7 +146,7 @@ export default function Mantenimiento() {
       </div>
 
       {modal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold">Nueva orden de mantenimiento</h2>
             {error && <p className="text-red-600 text-sm">{error}</p>}

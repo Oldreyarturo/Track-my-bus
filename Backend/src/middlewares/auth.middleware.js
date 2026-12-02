@@ -3,11 +3,6 @@ import jwt  from 'jsonwebtoken';
 import pool from '../config/db.js';
 
 export async function authenticate(req, res, next) {
-  // LOG TEMPORAL DE DIAGNOSTICO
-  console.log('[AUTH] cookies:', JSON.stringify(req.cookies))
-  console.log('[AUTH] cookie header:', req.headers.cookie)
-  console.log('[AUTH] origin:', req.headers.origin)
-
   const token = req.cookies?.session_token;
 
   if (!token)

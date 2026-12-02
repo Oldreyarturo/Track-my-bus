@@ -1,19 +1,9 @@
-import { useEffect, useState, useRef, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { MapContainer, TileLayer, Polyline, useMapEvents } from 'react-leaflet'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
 import api from '../../api/axios'
 import Navbar from '../../components/Navbar'
+import EditorRuta from '../../components/EditorRuta'
 
-delete L.Icon.Default.prototype._getIconUrl
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl:       'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl:     'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-})
-
-const COLIMA    = [19.2433, -103.7241]
 const POR_PAGINA = 10
 
 const TIPO_COLOR = {
@@ -45,44 +35,21 @@ function ordenar(lista, campo, dir) {
   })
 }
 
-function MapClickHandler({ onMapClick }) {
-  useMapEvents({ click(e) { onMapClick(e.latlng) } })
-  return null
-}
+const aParadaApi = p => ({ id: p.id, nombre: p.nombre, latitud: p.lat, longitud: p.lng, es_terminal: p.es_terminal, accesible: p.accesible })
 
-function MapaEditor({ puntos, setPuntos, colorHex }) {
-  const mapRef     = useRef(null)
-  const markersRef = useRef([])
-
-  const handleMapClick = latlng =>
-    setPuntos(prev => [...prev, { lat: latlng.lat, lng: latlng.lng }])
-
-  useEffect(() => {
-    if (!mapRef.current) return
-    markersRef.current.forEach(m => m.remove())
-    markersRef.current = []
-    puntos.forEach((p, i) => {
-      const color = i === 0 ? '#16a34a' : i === puntos.length - 1 ? '#dc2626' : colorHex
-      const circle = L.circleMarker([p.lat, p.lng], {
-        radius: 6, fillColor: color, color: '#fff', weight: 2, fillOpacity: 1,
-      }).addTo(mapRef.current)
-      circle.bindTooltip(`Punto ${i + 1}`, { permanent: false })
-      markersRef.current.push(circle)
-    })
-  }, [puntos, colorHex])
-
-  return (
-    <MapContainer center={COLIMA} zoom={13} className="w-full h-full z-0" ref={mapRef}>
-      <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; OpenStreetMap contributors'
-      />
-      <MapClickHandler onMapClick={handleMapClick} />
-      {puntos.length > 1 && (
-        <Polyline positions={puntos.map(p => [p.lat, p.lng])} color={colorHex || '#2563EB'} weight={4} />
-      )}
-    </MapContainer>
-  )
+/** Guarda recorrido y paradas de una ruta. Devuelve un mensaje de error o null. */
+async function guardarMapa(rutaId, puntos, paradas) {
+  try {
+    if (puntos.length > 1) {
+      await api.put(`/rutas/${rutaId}/polyline`, {
+        puntos: puntos.map((p, i) => ({ orden: i + 1, latitud: p.lat, longitud: p.lng })),
+      })
+    }
+    await api.put(`/rutas/${rutaId}/paradas`, { paradas: paradas.map(aParadaApi) })
+    return null
+  } catch (err) {
+    return err.response?.data?.error || 'No se pudo guardar el recorrido o las paradas'
+  }
 }
 
 export default function Rutas() {
@@ -95,6 +62,9 @@ export default function Rutas() {
   const [error,       setError]       = useState('')
   const [loading,     setLoading]     = useState(false)
   const [puntos,      setPuntos]      = useState([])
+  const [paradas,     setParadas]     = useState([])
+  const [modalMapa,   setModalMapa]   = useState(null) // ruta existente cuyo mapa se edita
+  const [cargandoMapa, setCargandoMapa] = useState(false)
   const [paso,        setPaso]        = useState(1)
   const [form, setForm] = useState({
     nombre: '', clave: '', tipo: 'urbana', color_hex: '#2563EB',
@@ -142,7 +112,7 @@ export default function Rutas() {
   const hayFiltros   = busqueda || filtroTipo !== 'todos' || filtroEmpresa !== 'todos'
 
   const abrirModal = () => {
-    setModal(true); setPuntos([]); setPaso(1); setError('')
+    setModal(true); setPuntos([]); setParadas([]); setPaso(1); setError('')
     setForm({ nombre:'', clave:'', tipo:'urbana', color_hex:'#2563EB', empresa_id:'', zona_id:'', precio:'', accesible: false })
   }
 
@@ -151,10 +121,14 @@ export default function Rutas() {
     setError(''); setLoading(true)
     try {
       const { data: nuevaRuta } = await api.post('/rutas', form)
-      if (puntos.length > 1 && nuevaRuta.id) {
-        await api.put(`/rutas/${nuevaRuta.id}/polyline`, {
-          puntos: puntos.map((p, i) => ({ orden: i+1, latitud: p.lat, longitud: p.lng }))
-        }).catch(() => {})
+      if (nuevaRuta.id && (puntos.length > 1 || paradas.length)) {
+        const errMapa = await guardarMapa(nuevaRuta.id, puntos, paradas)
+        if (errMapa) {
+          // La ruta ya existe: se cierra este modal y se abre el de mapa para corregir
+          setModal(false); await cargar()
+          setModalMapa({ ...form, id: nuevaRuta.id }); setError(errMapa)
+          return
+        }
       }
       setModal(false)
       await cargar()
@@ -183,6 +157,31 @@ export default function Rutas() {
     } finally { setLoading(false) }
   }
 
+  const abrirMapa = async ruta => {
+    setError(''); setCargandoMapa(true); setModalMapa(ruta); setPuntos([]); setParadas([])
+    try {
+      const [pl, pa] = await Promise.all([
+        api.get(`/rutas/${ruta.id}/polyline`),
+        api.get('/paradas', { params: { ruta_id: ruta.id } }),
+      ])
+      setPuntos(pl.data.map(p => ({ lat: +p.latitud, lng: +p.longitud })))
+      setParadas(pa.data.map(p => ({ id: p.id, nombre: p.nombre, lat: +p.latitud, lng: +p.longitud,
+        es_terminal: !!p.es_terminal, accesible: !!p.accesible })))
+    } catch { setError('No se pudo cargar el recorrido') }
+    finally { setCargandoMapa(false) }
+  }
+
+  const guardarMapaExistente = async () => {
+    setError('')
+    if (paradas.some(p => !p.nombre.trim())) return setError('Todas las paradas necesitan nombre')
+    setLoading(true)
+    const errMapa = await guardarMapa(modalMapa.id, puntos, paradas)
+    setLoading(false)
+    if (errMapa) return setError(errMapa)
+    setModalMapa(null)
+    mostrarToast('Recorrido y paradas guardados')
+  }
+
   const desactivar = async id => {
     if (!confirm('¿Desactivar esta ruta?')) return
     await api.delete(`/rutas/${id}`)
@@ -200,14 +199,14 @@ export default function Rutas() {
         </div>
       )}
 
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/dashboard" className="text-blue-700 hover:underline text-sm">← Dashboard</Link>
             <h1 className="text-2xl font-bold text-gray-800">Rutas</h1>
             <span className="text-sm text-gray-400">({rutasFiltradas.length})</span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button onClick={() => exportarCSV(rutasFiltradas)}
               className="border border-gray-300 text-gray-600 px-3 py-2 rounded-xl text-sm hover:bg-gray-50 transition">
               Exportar CSV
@@ -244,8 +243,8 @@ export default function Rutas() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="bg-white rounded-2xl shadow overflow-x-auto">
+          <table className="w-full text-sm min-w-[640px]">
             <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
               <tr>
                 {[['nombre','Nombre'],['clave','Clave'],['tipo','Tipo'],['empresa','Empresa'],['precio','Precio']].map(([c,l]) => (
@@ -274,6 +273,10 @@ export default function Rutas() {
                     <span className="inline-block w-5 h-5 rounded-full border" style={{ background: r.color_hex }} />
                   </td>
                   <td className="px-4 py-3 flex gap-3">
+                    <button onClick={() => abrirMapa(r)}
+                      className="text-xs text-blue-600 hover:text-blue-800 font-medium whitespace-nowrap">
+                      Recorrido y paradas
+                    </button>
                     <button onClick={() => { setError(''); setModalEditar({...r}) }}
                       className="text-xs text-blue-600 hover:text-blue-800 font-medium">
                       Editar
@@ -315,9 +318,9 @@ export default function Rutas() {
 
       {/* Modal nueva ruta */}
       {modal && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className={`bg-white rounded-2xl shadow-xl w-full ${paso === 2 ? 'max-w-4xl' : 'max-w-md'} p-6 space-y-4 transition-all`}>
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
+          <div className={`bg-white rounded-2xl shadow-xl w-full ${paso === 2 ? 'max-w-4xl' : 'max-w-md'} p-4 sm:p-6 space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-bold text-gray-800">Nueva ruta</h2>
               <div className="flex items-center gap-2 text-sm">
                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${paso===1?'bg-blue-700 text-white':'bg-gray-100 text-gray-500'}`}>1. Datos</span>
@@ -352,7 +355,10 @@ export default function Rutas() {
                   <option value="">Zona *</option>
                   {zonas.map(z => <option key={z.id} value={z.id}>{z.nombre}</option>)}
                 </select>
-                <div className="flex items-center gap-3">
+                <p className="text-xs text-gray-500 -mt-1">
+                  ¿No aparece la zona? <Link to="/dashboard/zonas" className="text-blue-700 underline">Crea una zona</Link> (solo administrador).
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <div className="flex-1">
                     <label className="block text-sm text-gray-600 mb-1">Precio del boleto ($) *</label>
                     <input type="number" min="0" step="0.01" required placeholder="ej. 12.00"
@@ -385,26 +391,13 @@ export default function Rutas() {
 
             {paso === 2 && (
               <div className="space-y-3">
-                <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-sm text-blue-700">
-                  Haz clic en el mapa para agregar puntos al recorrido. El primer punto es verde y el ultimo rojo.
-                </div>
-                <div className="h-96 rounded-xl overflow-hidden border border-gray-200">
-                  <MapaEditor puntos={puntos} setPuntos={setPuntos} colorHex={form.color_hex} />
-                </div>
-                <div className="flex items-center justify-between text-sm text-gray-500">
-                  <span>{puntos.length} punto{puntos.length !== 1 ? 's' : ''} marcado{puntos.length !== 1 ? 's' : ''}</span>
-                  {puntos.length > 0 && (
-                    <button onClick={() => setPuntos([])} className="text-red-500 hover:text-red-700 text-xs font-medium">
-                      Borrar todos los puntos
-                    </button>
-                  )}
-                </div>
+                <EditorRuta puntos={puntos} setPuntos={setPuntos} paradas={paradas} setParadas={setParadas} color={form.color_hex} />
                 <div className="flex gap-2 pt-1">
                   <button type="button" onClick={() => setPaso(1)}
                     className="flex-1 border border-gray-300 rounded-xl py-2 text-sm hover:bg-gray-50 transition">← Atras</button>
                   <button onClick={crear} disabled={loading}
                     className="flex-1 bg-blue-700 text-white rounded-xl py-2 text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition">
-                    {loading ? 'Creando...' : puntos.length > 1 ? 'Crear ruta con recorrido' : 'Crear ruta sin recorrido'}
+                    {loading ? 'Creando...' : puntos.length > 1 ? 'Crear ruta' : 'Crear ruta sin recorrido'}
                   </button>
                 </div>
               </div>
@@ -413,9 +406,38 @@ export default function Rutas() {
         </div>
       )}
 
+      {/* Modal recorrido y paradas de una ruta existente */}
+      {modalMapa && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl p-4 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-gray-800">Recorrido y paradas</h2>
+                <p className="text-sm text-gray-500 truncate">{modalMapa.nombre}</p>
+              </div>
+              <button onClick={() => setModalMapa(null)} aria-label="Cerrar" className="text-gray-400 hover:text-gray-600 text-3xl leading-none">×</button>
+            </div>
+            {error && <p className="text-red-600 text-sm">{error}</p>}
+            {cargandoMapa ? (
+              <p className="text-gray-400 animate-pulse py-10 text-center">Cargando mapa...</p>
+            ) : (
+              <EditorRuta puntos={puntos} setPuntos={setPuntos} paradas={paradas} setParadas={setParadas} color={modalMapa.color_hex || '#2563EB'} />
+            )}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setModalMapa(null)}
+                className="flex-1 border border-gray-300 rounded-xl py-2.5 text-sm hover:bg-gray-50">Cancelar</button>
+              <button onClick={guardarMapaExistente} disabled={loading || cargandoMapa}
+                className="flex-[2] bg-blue-700 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-blue-800 disabled:opacity-50">
+                {loading ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal editar ruta */}
       {modalEditar && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
             <h2 className="text-lg font-bold text-gray-800">Editar ruta</h2>
             {error && <p className="text-red-600 text-sm">{error}</p>}
@@ -432,7 +454,7 @@ export default function Rutas() {
                 <option value="suburbana">Suburbana</option>
                 <option value="foranea">Foranea</option>
               </select>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div className="flex-1">
                   <label className="block text-sm text-gray-600 mb-1">Precio del boleto ($)</label>
                   <input type="number" min="0" step="0.01" value={modalEditar.precio || ''}

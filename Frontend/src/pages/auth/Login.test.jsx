@@ -53,7 +53,7 @@ describe('Componente Login — Track My Bus', () => {
     expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument()
 
     // Verifica que el botón de iniciar sesión esté presente
-    expect(screen.getByRole('button', { name: /iniciar sesión/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /iniciar sesi[oó]n/i })).toBeInTheDocument()
   })
 
   // PRUEBA 2 ─────────────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ describe('Componente Login — Track My Bus', () => {
     })
 
     // Enviamos el formulario
-    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }))
+    fireEvent.click(screen.getByRole('button', { name: /iniciar sesi[oó]n/i }))
 
     // Verificamos que el mensaje de error aparezca en pantalla
     expect(await screen.findByText('Credenciales inválidas')).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('Componente Login — Track My Bus', () => {
       target: { value: 'Admin123' }
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }))
+    fireEvent.click(screen.getByRole('button', { name: /iniciar sesi[oó]n/i }))
 
     // Verificamos que se haya redirigido al dashboard
     await waitFor(() => {
@@ -116,7 +116,7 @@ describe('Componente Login — Track My Bus', () => {
       target: { value: 'Conductor123' }
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }))
+    fireEvent.click(screen.getByRole('button', { name: /iniciar sesi[oó]n/i }))
 
     // Verificamos redirección al panel conductor
     await waitFor(() => {
@@ -128,7 +128,7 @@ describe('Componente Login — Track My Bus', () => {
   it('debe existir el link para registrarse', () => {
     renderLogin()
 
-    const linkRegistro = screen.getByRole('link', { name: /regístrate/i })
+    const linkRegistro = screen.getByRole('link', { name: /reg[ií]strate/i })
     expect(linkRegistro).toBeInTheDocument()
     expect(linkRegistro).toHaveAttribute('href', '/registro')
   })
