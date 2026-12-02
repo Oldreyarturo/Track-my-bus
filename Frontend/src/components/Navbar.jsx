@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import Notificaciones from "./Notificaciones";
@@ -7,6 +7,23 @@ export default function Navbar() {
   const { usuario, logout } = useAuth();
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const instalarPWA = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
 
   const handleLogout = async () => {
     setMenu(false);
@@ -40,6 +57,12 @@ export default function Navbar() {
 
         {!usuario ? (
           <div className="flex items-center gap-2 text-sm">
+            {installPrompt && (
+              <button type="button" onClick={instalarPWA}
+                className="bg-blue-800 text-white px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-900 whitespace-nowrap">
+                Instalar app
+              </button>
+            )}
             <Link to="/login" className="px-3 py-2 rounded-lg hover:bg-blue-600 whitespace-nowrap">
               Iniciar sesión
             </Link>
@@ -55,6 +78,12 @@ export default function Navbar() {
               {links.map(l => (
                 <NavLink key={l.to} to={l.to} end={l.end} className={claseLink}>{l.desktop || l.label}</NavLink>
               ))}
+              {installPrompt && (
+                <button type="button" onClick={instalarPWA}
+                  className="bg-blue-800 text-white px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-900 whitespace-nowrap">
+                  Instalar app
+                </button>
+              )}
             </div>
 
             <Notificaciones />

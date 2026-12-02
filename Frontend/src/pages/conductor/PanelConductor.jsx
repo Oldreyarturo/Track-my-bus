@@ -15,7 +15,13 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
 
-const PING_MS = 2500;
+// Muestreo adaptativo de GPS (RNF-01): ajusta intervalo segun velocidad
+// Movimiento normal (>= 10 km/h): 5 s | Trafico lento (3-10 km/h): 8 s | Detenido (< 3 km/h): 15 s
+function calcularIntervaloAdaptativo(velKmh) {
+  if (velKmh >= 10) return 5000;
+  if (velKmh >= 3)  return 8000;
+  return 15000;
+}
 
 const TIPOS_INCIDENCIA = [
   { value: "accidente", label: "Accidente" },
@@ -97,6 +103,8 @@ export default function PanelConductor() {
   const [pos, setPos] = useState(null);
   const [error, setError] = useState("");
   const [pings, setPings] = useState(0);
+  const [intervaloActual, setIntervaloActual] = useState(5000);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
   const [segundos, setSegundos] = useState(0);
   const [velProm, setVelProm] = useState(0);
   const velAcum = useRef({ suma: 0, count: 0 });
@@ -134,6 +142,10 @@ export default function PanelConductor() {
   const iniciarTurno = async () => {
     if (!unidad || !rutaSel) {
       setError("Selecciona una unidad y una ruta");
+      return;
+    }
+    if (!aceptaPrivacidad) {
+      setError("Debes aceptar el aviso de privacidad para compartir tu ubicación durante el turno");
       return;
     }
     setError("");
@@ -181,28 +193,37 @@ export default function PanelConductor() {
         { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
       );
 
-      intervalRef.current = setInterval(async () => {
-        if (!posRef.current) return;
-        try {
-          await api.post("/gps/ping", {
-            unidad_id: unidad,
-            latitud: posRef.current.lat,
-            longitud: posRef.current.lng,
-            velocidad_kmh: posRef.current.vel * 3.6,
-            conductor_activo: true,
-          });
-          setPings((p) => p + 1);
-        } catch (err) {
-          setError("Ping: " + (err.response?.data?.error || err.message));
-        }
-      }, PING_MS);
+      const programarPing = () => {
+        const velKmh = (posRef.current?.vel || 0) * 3.6;
+        const nextMs = calcularIntervaloAdaptativo(velKmh);
+        setIntervaloActual(nextMs);
+        intervalRef.current = setTimeout(async () => {
+          if (posRef.current) {
+            try {
+              await api.post("/gps/ping", {
+                unidad_id: unidad,
+                latitud: posRef.current.lat,
+                longitud: posRef.current.lng,
+                velocidad_kmh: posRef.current.vel * 3.6,
+                conductor_activo: true,
+              });
+              setPings((p) => p + 1);
+            } catch (err) {
+              setError("Ping: " + (err.response?.data?.error || err.message));
+            }
+          }
+          if (intervalRef.current !== null) programarPing();
+        }, nextMs);
+      };
+      programarPing();
     } catch (err) {
       setError(err.response?.data?.error || "Error al iniciar turno");
     }
   };
 
   const terminarTurno = async () => {
-    clearInterval(intervalRef.current);
+    clearTimeout(intervalRef.current);
+    intervalRef.current = null;
     clearInterval(timerRef.current);
     navigator.geolocation.clearWatch(watchRef.current);
     setActivo(false);
@@ -317,10 +338,26 @@ export default function PanelConductor() {
                 ))}
               </select>
             </div>
+            <label className="flex items-start gap-2 text-xs text-gray-600 bg-blue-50 border border-blue-100 rounded-lg p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={aceptaPrivacidad}
+                onChange={(e) => setAceptaPrivacidad(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-blue-700 shrink-0"
+              />
+              <span>
+                Acepto compartir la ubicación GPS de la unidad <strong>únicamente durante este turno activo</strong>, conforme al{" "}
+                <a href="/privacidad" className="text-blue-700 underline font-medium">
+                  Aviso de Privacidad para Conductores
+                </a>{" "}
+                (LFPDPPP 2025).
+              </span>
+            </label>
             {error && <p className="text-red-600 text-sm">{error}</p>}
             <button
               onClick={iniciarTurno}
-              className="w-full bg-green-600 text-white py-3 rounded-xl font-bold text-lg hover:bg-green-700 transition"
+              disabled={!aceptaPrivacidad}
+              className="w-full bg-green-600 text-white py-3 rounded-xl font-bold text-lg hover:bg-green-700 disabled:opacity-50 transition"
             >
               Iniciar turno
             </button>
@@ -357,7 +394,7 @@ export default function PanelConductor() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-center text-xs">
                 <div className="bg-white rounded-lg p-2">
-                  <p className="text-gray-400">Pings GPS</p>
+                  <p className="text-gray-400">Pings GPS ({intervaloActual / 1000}s)</p>
                   <p className="font-semibold text-gray-700">{pings}</p>
                 </div>
                 <div className="bg-white rounded-lg p-2">

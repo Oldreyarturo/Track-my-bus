@@ -2,9 +2,20 @@ import pool from '../config/db.js';
 
 export async function listar(req, res, next) {
   const { ruta_id } = req.query;
-  if (!ruta_id) return res.status(400).json({ error: 'ruta_id es requerido' });
-  try { res.json((await pool.query('SELECT * FROM paradas WHERE ruta_id=? ORDER BY orden', [ruta_id]))[0]); }
-  catch(err) { next(err); }
+  try {
+    if (ruta_id) {
+      const [rows] = await pool.query('SELECT * FROM paradas WHERE ruta_id=? ORDER BY orden', [ruta_id]);
+      return res.json(rows);
+    }
+    const [rows] = await pool.query(
+      `SELECT p.*, r.nombre AS ruta_nombre, r.color_hex AS ruta_color, r.tipo AS ruta_tipo
+       FROM paradas p
+       JOIN rutas r ON r.id = p.ruta_id
+       WHERE r.activo = 1
+       ORDER BY p.nombre, p.orden`
+    );
+    res.json(rows);
+  } catch (err) { next(err); }
 }
 export async function crear(req, res, next) {
   const { ruta_id, nombre, orden, latitud, longitud, es_terminal, accesible } = req.body;

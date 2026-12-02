@@ -83,6 +83,13 @@ export default function Registro() {
             />
             Soy estudiante
           </label>
+          <p className="text-xs text-gray-500">
+            Al crear una cuenta aceptas el{' '}
+            <Link to="/privacidad" className="text-blue-700 underline font-medium">
+              Aviso de Privacidad y Términos de Uso
+            </Link>{' '}
+            (LFPDPPP 2025).
+          </p>
           <button type="submit" disabled={loading}
             className="w-full bg-blue-700 text-white py-2 rounded-lg font-semibold hover:bg-blue-800 disabled:opacity-50 transition">
             {loading ? 'Registrando...' : 'Crear cuenta'}

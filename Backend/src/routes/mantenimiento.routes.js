@@ -8,4 +8,5 @@ router.get   ('/ordenes',     authenticate, authorize('admin','operador'),      
 router.post  ('/ordenes',     authenticate, authorize('admin','operador','conductor'), ctrl.crearOrden);
 router.patch ('/ordenes/:id', authenticate, authorize('admin','operador'),          ctrl.actualizarEstado);
 router.get   ('/alertas',     authenticate, authorize('admin','operador'),          ctrl.alertas);
+router.get   ('/mtbf',        authenticate, authorize('admin','operador'),          ctrl.mtbf);
 export default router;

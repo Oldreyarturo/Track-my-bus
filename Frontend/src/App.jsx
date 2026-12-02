@@ -22,6 +22,7 @@ import Empresas from "./pages/operator/Empresas";
 import Zonas from "./pages/operator/Zonas";
 import Soporte from "./pages/public/Soporte";
 import SoporteTicket from "./pages/public/SoporteTicket";
+import Privacidad from "./pages/public/Privacidad";
 
 export default function App() {
   const { usuario } = useAuth();
@@ -41,8 +42,9 @@ export default function App() {
       {/* Callback de Google OAuth — no requiere autenticacion previa */}
       <Route path="/auth/google/success" element={<GoogleSuccess />} />
 
-      {/* Mapa publico */}
+      {/* Mapa publico y privacidad */}
       <Route path="/" element={<MapaPublico />} />
+      <Route path="/privacidad" element={<Privacidad />} />
 
       {/* Conductor */}
       <Route

@@ -71,3 +71,26 @@ export async function alertas(req, res, next) {
     res.json(rows);
   } catch(err) { next(err); }
 }
+
+
+export async function mtbf(req, res, next) {
+  try {
+    const [rows] = await pool.query(
+      `SELECT u.id AS unidad_id, u.numero_economico, u.placa,
+              COUNT(om.id) AS total_fallas,
+              CASE
+                WHEN COUNT(om.id) >= 2 THEN
+                  ROUND(TIMESTAMPDIFF(HOUR, MIN(om.created_at), MAX(om.created_at)) / 24 / (COUNT(om.id) - 1), 1)
+                ELSE NULL
+              END AS mtbf_dias,
+              MAX(om.created_at) AS ultima_falla
+       FROM unidades u
+       LEFT JOIN ordenes_mantenimiento om ON om.unidad_id = u.id
+       LEFT JOIN tipos_mantenimiento tm ON tm.id = om.tipo_id AND tm.categoria = 'correctivo'
+       WHERE u.activo = 1 AND (om.id IS NULL OR tm.id IS NOT NULL)
+       GROUP BY u.id, u.numero_economico, u.placa
+       ORDER BY total_fallas DESC, u.numero_economico`
+    );
+    res.json(rows);
+  } catch (err) { next(err); }
+}

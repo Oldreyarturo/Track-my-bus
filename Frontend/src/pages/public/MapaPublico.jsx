@@ -122,6 +122,9 @@ function FlyTo({ target }) {
 export default function MapaPublico() {
   const [unidades,  setUnidades]  = useState([])
   const [rutas,     setRutas]     = useState([])
+  const [todasParadas, setTodasParadas] = useState([])
+  const [miParadaNombre, setMiParadaNombre] = useState('')
+  const [unidadDetalle, setUnidadDetalle] = useState(null)
   const [rutaSel,   setRutaSel]   = useState(null)
   const [polyline,  setPolyline]  = useState([])
   const [paradas,   setParadas]   = useState([])
@@ -161,8 +164,13 @@ export default function MapaPublico() {
   useEffect(() => {
     const init = async () => {
       try {
-        const { data } = await api.get('/rutas')
+        const [rRes, pRes] = await Promise.all([
+          api.get('/rutas'),
+          api.get('/paradas').catch(() => ({ data: [] })),
+        ])
+        const data = rRes.data
         setRutas(Array.isArray(data) ? data : (data?.data || []))
+        setTodasParadas(Array.isArray(pRes.data) ? pRes.data : [])
       } catch {}
       await cargarUnidades()
       setLoading(false)
@@ -228,6 +236,35 @@ export default function MapaPublico() {
     return map
   }, [paradas, busesEnRuta, polyline])
 
+  // Nombres unicos de paradas para el selector "Mi parada" (RF-04)
+  const nombresParadasUnicos = useMemo(() => {
+    return [...new Set(todasParadas.map(p => p.nombre))].sort((a, b) => a.localeCompare(b))
+  }, [todasParadas])
+
+  // Rutas que pasan por "Mi parada" con ETA estimado directo desde buses activos
+  const rutasEnMiParada = useMemo(() => {
+    if (!miParadaNombre) return []
+    const paradasMatch = todasParadas.filter(p => p.nombre === miParadaNombre)
+    return paradasMatch.map(p => {
+      const rutaObj = rutas.find(r => r.id === p.ruta_id)
+      const buses = unidades.filter(u => u.ruta_id === p.ruta_id)
+      const etas = buses.map(bus => {
+        const vel = Math.max(bus.velocidad_kmh || 20, 5)
+        const dist = distanciaKm(bus.latitud, bus.longitud, p.latitud, p.longitud)
+        return buildEtaConVentana((dist / vel) * 60)
+      })
+      etas.sort((a, b) => a.eta - b.eta)
+      return {
+        parada: p,
+        ruta: rutaObj,
+        rutaNombre: p.ruta_nombre || rutaObj?.nombre || `Ruta ${p.ruta_id}`,
+        rutaColor: p.ruta_color || rutaObj?.color_hex || '#2563EB',
+        busesActivos: buses.length,
+        eta: etas[0] || null,
+      }
+    })
+  }, [miParadaNombre, todasParadas, rutas, unidades])
+
   // Paradas ordenadas por distancia si el usuario activo "Cercanas"
   const paradasMostradas = useMemo(() => {
     const conDist = paradas.map(p => ({
@@ -252,6 +289,22 @@ export default function MapaPublico() {
           <input type="text" placeholder="Buscar ruta..."
             value={busqueda} onChange={e => setBusqueda(e.target.value)}
             className="border rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-36" />
+          {nombresParadasUnicos.length > 0 && (
+            <select value={miParadaNombre}
+              onChange={e => {
+                const nombre = e.target.value
+                setMiParadaNombre(nombre)
+                const match = todasParadas.find(p => p.nombre === nombre)
+                if (match) setFlyTarget([match.latitud, match.longitud])
+              }}
+              aria-label="Seleccionar mi parada de inicio"
+              className="border rounded-lg px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 max-w-[160px]">
+              <option value="">Mi parada...</option>
+              {nombresParadasUnicos.map(nombre => (
+                <option key={nombre} value={nombre}>{nombre}</option>
+              ))}
+            </select>
+          )}
           <select value={tipoFiltro} onChange={e => setTipoFiltro(e.target.value)}
             aria-label="Filtrar por tipo de ruta"
             className="border rounded-lg px-2 py-1 text-xs text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -459,20 +512,156 @@ export default function MapaPublico() {
                     <p className="text-xs text-gray-500">
                       Actualizado: {formatHoraActualizacion(u.updated_at)}
                     </p>
+                    <button type="button" onClick={() => setUnidadDetalle(u)}
+                      className="mt-1 w-full bg-blue-700 text-white text-xs font-semibold py-1 px-2 rounded-lg hover:bg-blue-800 transition">
+                      Ver detalle de unidad
+                    </button>
                   </div>
                 </Popup>
               </Marker>
             ))}
           </MapContainer>
 
-          <div className="absolute bottom-4 left-4 z-10 bg-white rounded-xl shadow-md px-4 py-2 text-sm">
-            <span className="font-semibold text-blue-700">{unidades.length}</span>
-            <span className="text-gray-500 ml-1">
-              bus{unidades.length !== 1 ? 'es' : ''} activo{unidades.length !== 1 ? 's' : ''}
-            </span>
+          {/* Tarjeta flotante "Mi parada" (RF-04) */}
+          {miParadaNombre && rutasEnMiParada.length > 0 && (
+            <div className="absolute top-3 right-3 z-10 w-72 max-w-[90vw] bg-white rounded-2xl shadow-lg border border-blue-100 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-blue-700 truncate">Esperando en: {miParadaNombre}</p>
+                <button type="button" onClick={() => setMiParadaNombre('')}
+                  className="text-gray-400 hover:text-gray-600 text-sm font-bold">×</button>
+              </div>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {rutasEnMiParada.map((item, idx) => (
+                  <button key={idx} type="button"
+                    onClick={() => item.ruta && seleccionarRuta(item.ruta)}
+                    className="w-full flex items-center justify-between text-left bg-gray-50 hover:bg-blue-50 rounded-xl px-2.5 py-2 text-xs transition">
+                    <div className="min-w-0 pr-2">
+                      <p className="font-semibold text-gray-800 truncate flex items-center gap-1.5">
+                        <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: item.rutaColor }} />
+                        {item.rutaNombre}
+                      </p>
+                      <p className="text-[11px] text-gray-400">
+                        {item.busesActivos ? `${item.busesActivos} unidad(es) activa(s)` : 'Sin unidades activas'}
+                      </p>
+                    </div>
+                    {item.eta ? (
+                      <span className="shrink-0 bg-green-100 text-green-700 font-semibold px-2 py-0.5 rounded-full">
+                        {item.eta.min}–{item.eta.max} min
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-gray-400">—</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="absolute bottom-4 left-4 z-10 bg-white rounded-xl shadow-md px-4 py-2 text-sm flex flex-col gap-0.5 max-w-xs">
+            <div>
+              <span className="font-semibold text-blue-700">{unidades.length}</span>
+              <span className="text-gray-500 ml-1">
+                bus{unidades.length !== 1 ? 'es' : ''} activo{unidades.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+            <p className="text-[10px] text-gray-400 leading-tight">
+              ETAs aproximados, sujetos a tráfico o clima.{' '}
+              <a href="/privacidad" className="underline text-blue-600">Aviso de privacidad</a>
+            </p>
           </div>
         </div>
       </div>
+
+      {/* Modal detalle de unidad (RF-07) */}
+      {unidadDetalle && (
+        <div className="fixed inset-0 bg-black/40 z-[1100] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-gray-800">
+                  Unidad {unidadDetalle.numero_economico}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {unidadDetalle.ruta || 'Sin ruta'} · Placa {unidadDetalle.placa}
+                </p>
+              </div>
+              <button type="button" onClick={() => setUnidadDetalle(null)}
+                className="text-gray-400 hover:text-gray-600 text-xl font-bold">×</button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-gray-50 rounded-xl p-2.5">
+                <p className="text-gray-400">Conductor</p>
+                <p className="font-semibold text-gray-700 truncate">
+                  {unidadDetalle.conductor_nombre?.trim() || 'Asignado en turno'}
+                </p>
+              </div>
+              <div className="bg-gray-50 rounded-xl p-2.5">
+                <p className="text-gray-400">Vehículo</p>
+                <p className="font-semibold text-gray-700 truncate">
+                  {[unidadDetalle.marca, unidadDetalle.modelo].filter(Boolean).join(' ') || 'Urbano'}
+                </p>
+              </div>
+            </div>
+
+            {unidadDetalle.capacidad ? (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-500">Ocupación estimada (histórica)</span>
+                  <span className="font-semibold text-gray-700">
+                    {unidadDetalle.ocupacion_estimada != null
+                      ? `${Math.min(unidadDetalle.ocupacion_estimada, unidadDetalle.capacidad)} / ${unidadDetalle.capacidad}`
+                      : `Cap. ${unidadDetalle.capacidad} pas.`}
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-blue-600 rounded-full"
+                    style={{
+                      width: `${unidadDetalle.ocupacion_estimada != null
+                        ? Math.min(100, Math.round((unidadDetalle.ocupacion_estimada / unidadDetalle.capacidad) * 100))
+                        : 35}%`,
+                    }} />
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">En servicio</span>
+              {!!unidadDetalle.accesible && (
+                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">Acceso silla de ruedas</span>
+              )}
+              <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                {Number(unidadDetalle.velocidad_kmh || 0).toFixed(1)} km/h
+              </span>
+            </div>
+
+            <div className="border-t pt-3 text-xs text-gray-600 space-y-1">
+              <p className="font-semibold text-gray-700">Mantenimiento</p>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Último mantenimiento</span>
+                <span>{unidadDetalle.ultimo_mantenimiento
+                  ? new Date(unidadDetalle.ultimo_mantenimiento).toLocaleDateString('es-MX')
+                  : 'Sin registro'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Próximo programado</span>
+                <span>{unidadDetalle.proximo_mantenimiento
+                  ? new Date(unidadDetalle.proximo_mantenimiento).toLocaleDateString('es-MX')
+                  : 'Sin programar'}</span>
+              </div>
+              <p className="text-[11px] text-gray-400 pt-1">
+                Última actualización GPS: {formatHoraActualizacion(unidadDetalle.updated_at)}
+              </p>
+            </div>
+
+            <button type="button" onClick={() => setUnidadDetalle(null)}
+              className="w-full bg-blue-700 text-white py-2 rounded-xl text-sm font-semibold hover:bg-blue-800 transition">
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

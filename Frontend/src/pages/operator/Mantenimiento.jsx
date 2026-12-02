@@ -13,6 +13,7 @@ const ESTADO_COLOR = {
 export default function Mantenimiento() {
   const [ordenes,  setOrdenes]  = useState([])
   const [alertas,  setAlertas]  = useState([])
+  const [mtbfList, setMtbfList] = useState([])
   const [tipos,    setTipos]    = useState([])
   const [unidades, setUnidades] = useState([])
   const [modal,    setModal]    = useState(false)
@@ -22,13 +23,14 @@ export default function Mantenimiento() {
   const [tab,      setTab]      = useState('ordenes')
 
   const cargar = async () => {
-    const [o, a, t, u] = await Promise.all([
+    const [o, a, t, u, m] = await Promise.all([
       api.get('/mantenimiento/ordenes'),
       api.get('/mantenimiento/alertas'),
       api.get('/mantenimiento/tipos'),
       api.get('/unidades'),
+      api.get('/mantenimiento/mtbf').catch(() => ({ data: [] })),
     ])
-    setOrdenes(o.data); setAlertas(a.data); setTipos(t.data); setUnidades(u.data)
+    setOrdenes(o.data); setAlertas(a.data); setTipos(t.data); setUnidades(u.data); setMtbfList(m.data)
   }
 
   useEffect(() => { cargar() }, [])
@@ -66,11 +68,13 @@ export default function Mantenimiento() {
 
         {/* Tabs */}
         <div className="flex flex-wrap gap-2">
-          {['ordenes','alertas'].map(t => (
+          {['ordenes','alertas','mtbf'].map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-4 py-2 rounded-xl text-sm font-medium transition
                 ${tab === t ? 'bg-blue-700 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}>
-              {t === 'ordenes' ? `📋 Órdenes (${ordenes.length})` : `⚠️ Alertas (${alertas.length})`}
+              {t === 'ordenes' ? `📋 Órdenes (${ordenes.length})` :
+               t === 'alertas' ? `⚠️ Alertas (${alertas.length})` :
+               `📊 MTBF (${mtbfList.length})`}
             </button>
           ))}
         </div>
@@ -141,6 +145,41 @@ export default function Mantenimiento() {
             {!alertas.length && (
               <p className="text-gray-400 col-span-2 text-center py-8">Sin alertas de mantenimiento</p>
             )}
+          </div>
+        )}
+
+        {tab === 'mtbf' && (
+          <div className="bg-white rounded-2xl shadow overflow-x-auto">
+            <div className="px-4 py-3 border-b text-xs text-gray-500">
+              MTBF (Mean Time Between Failures): tiempo promedio en días entre fallas correctivas por unidad.
+            </div>
+            <table className="w-full text-sm min-w-[540px]">
+              <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
+                <tr>
+                  <th className="px-4 py-3 text-left">Unidad</th>
+                  <th className="px-4 py-3 text-left">Fallas correctivas</th>
+                  <th className="px-4 py-3 text-left">MTBF (días)</th>
+                  <th className="px-4 py-3 text-left">Última falla</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {mtbfList.map(m => (
+                  <tr key={m.unidad_id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 font-medium">{m.numero_economico} — {m.placa}</td>
+                    <td className="px-4 py-3 text-gray-600">{m.total_fallas}</td>
+                    <td className="px-4 py-3 font-semibold text-blue-700">
+                      {m.mtbf_dias != null ? `${m.mtbf_dias} días` : 'Sin histórico suficiente'}
+                    </td>
+                    <td className="px-4 py-3 text-gray-500">
+                      {m.ultima_falla ? new Date(m.ultima_falla).toLocaleDateString('es-MX') : '—'}
+                    </td>
+                  </tr>
+                ))}
+                {!mtbfList.length && (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">Sin datos de MTBF</td></tr>
+                )}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
