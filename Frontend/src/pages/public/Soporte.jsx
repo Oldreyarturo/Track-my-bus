@@ -88,6 +88,9 @@ export default function Soporte() {
       <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
+            <Link to={esStaff ? '/dashboard' : '/'} className="text-blue-700 hover:underline text-sm inline-block mb-1">
+              ← {esStaff ? 'Dashboard' : 'Volver al mapa'}
+            </Link>
             <h1 className="text-2xl font-bold text-gray-800">Soporte</h1>
             <p className="text-sm text-gray-500">
               {esStaff ? 'Tickets de todos los usuarios' : '¿Algo no funciona? Escríbenos y te respondemos aquí.'}
