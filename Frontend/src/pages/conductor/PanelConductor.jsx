@@ -233,36 +233,50 @@ export default function PanelConductor() {
 
       timerRef.current = setInterval(() => setSegundos((s) => s + 1), 1000);
 
+      const actualizarPosicion = (p, enviarAhora = false) => {
+        const np = {
+          lat: p.coords.latitude,
+          lng: p.coords.longitude,
+          vel: p.coords.speed || 0,
+        };
+        const esPrimera = !posRef.current;
+        setPos(np);
+        posRef.current = np;
+        setError("");
+        const kmh = (p.coords.speed || 0) * 3.6;
+        velAcum.current.suma += kmh;
+        velAcum.current.count += 1;
+        setVelProm(velAcum.current.suma / velAcum.current.count);
+        if (enviarAhora || esPrimera) enviarPing();
+      };
+
+      const manejarErrorGps = (err) => {
+        if (err.code === 1) {
+          setError("Permiso de ubicación denegado. Actívalo en el navegador.");
+        } else if (err.code === 3) {
+          // Timeout satelital (comun en interiores): intentar ubicacion por red/Wi-Fi
+          navigator.geolocation.getCurrentPosition(
+            (p) => actualizarPosicion(p, true),
+            () => {
+              if (!posRef.current) setReconectando(true);
+            },
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 },
+          );
+        } else if (!posRef.current) {
+          setError("GPS: " + err.message);
+        }
+      };
+
       navigator.geolocation.getCurrentPosition(
-        (p) => {
-          const np = {
-            lat: p.coords.latitude,
-            lng: p.coords.longitude,
-            vel: p.coords.speed || 0,
-          };
-          setPos(np);
-          posRef.current = np;
-        },
-        (err) => setError("GPS: " + err.message),
-        { enableHighAccuracy: true, timeout: 10000 },
+        (p) => actualizarPosicion(p, true),
+        manejarErrorGps,
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 },
       );
 
       watchRef.current = navigator.geolocation.watchPosition(
-        (p) => {
-          const np = {
-            lat: p.coords.latitude,
-            lng: p.coords.longitude,
-            vel: p.coords.speed || 0,
-          };
-          setPos(np);
-          posRef.current = np;
-          const kmh = (p.coords.speed || 0) * 3.6;
-          velAcum.current.suma += kmh;
-          velAcum.current.count += 1;
-          setVelProm(velAcum.current.suma / velAcum.current.count);
-        },
-        (err) => setError("GPS: " + err.message),
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
+        (p) => actualizarPosicion(p, false),
+        manejarErrorGps,
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 25000 },
       );
 
       const programarPing = () => {
