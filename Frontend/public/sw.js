@@ -1,20 +1,28 @@
-const CACHE_NAME = 'trackmybus-v3'
+const CACHE_NAME = 'trackmybus-v4'
 const API_STATIC_CACHE = 'trackmybus-api-static-v1'
+const APP_SHELL = ['/', '/index.html', '/manifest.json']
 const STATIC_API_PREFIXES = ['/api/rutas', '/api/paradas', '/api/horarios']
 
-self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting())
+  )
+})
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(k => k !== CACHE_NAME && k !== API_STATIC_CACHE)
-          .map(k => caches.delete(k))
+    caches.keys()
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(k => k !== CACHE_NAME && k !== API_STATIC_CACHE)
+            .map(k => caches.delete(k))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   )
-  self.clients.claim()
 })
 
 self.addEventListener('fetch', event => {
@@ -34,7 +42,14 @@ self.addEventListener('fetch', event => {
           }
           return response
         })
-        .catch(() => caches.match(event.request))
+        .catch(async () => {
+          const cached = await caches.match(event.request)
+          if (cached) return cached
+          return new Response(
+            JSON.stringify({ error: 'Sin conexion y sin datos en cache para este recurso' }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          )
+        })
     )
     return
   }
@@ -42,15 +57,33 @@ self.addEventListener('fetch', event => {
   // Nunca cachear el resto del API (GPS en vivo, ETA, boletos, auth, pagos)
   if (url.pathname.startsWith('/api')) return
 
-  // Network first para HTML (siempre la version mas reciente)
-  if (event.request.destination === 'document') {
+  // Network-first para navegacion HTML, guardando siempre en cache para respaldo offline
+  if (event.request.mode === 'navigate' || event.request.destination === 'document') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/index.html'))
+      fetch(event.request)
+        .then(response => {
+          if (response.ok) {
+            const cloneDoc = response.clone()
+            const cloneIndex = response.clone()
+            caches.open(CACHE_NAME).then(cache => {
+              cache.put(event.request, cloneDoc)
+              cache.put('/index.html', cloneIndex)
+            })
+          }
+          return response
+        })
+        .catch(async () => {
+          return (
+            (await caches.match(event.request)) ||
+            (await caches.match('/index.html')) ||
+            (await caches.match('/'))
+          )
+        })
     )
     return
   }
 
-  // Cache first para assets estaticos
+  // Cache-first para assets estaticos
   event.respondWith(
     caches.match(event.request).then(cached => {
       return cached || fetch(event.request).then(response => {
