@@ -75,9 +75,10 @@ export default function MapaPublico() {
   const [flyTarget,      setFlyTarget]      = useState(null);
   const [paradaSel,      setParadaSel]      = useState(null);
   const [unidadDetalle,  setUnidadDetalle]  = useState(null);
-  const [guiaVisible,    setGuiaVisible]    = useState(
-    () => localStorage.getItem('tmb_guia_oculta') !== '1'
-  );
+  const [guiaVisible,    setGuiaVisible]    = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return false;
+    return localStorage.getItem('tmb_guia_oculta') !== '1';
+  });
 
   const intervalRef = useRef(null);
 
@@ -255,7 +256,7 @@ export default function MapaPublico() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50">
+    <div className="flex flex-col h-[100dvh] bg-slate-50">
       <Navbar />
 
       <BarraFiltrosMapa
@@ -304,6 +305,7 @@ export default function MapaPublico() {
             onSeleccionarParada={(p) => {
               setParadaSel(p);
               setFlyTarget([p.latitud, p.longitud]);
+              if (window.innerWidth < 768) setPanelOpen(false);
             }}
             onCerrar={cerrarPanelRuta}
           />
@@ -376,7 +378,7 @@ export default function MapaPublico() {
             onCerrar={() => setMiParadaNombre('')}
           />
 
-          <div className="absolute bottom-4 left-4 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl shadow-md px-4 py-2.5 text-sm flex flex-col gap-0.5 max-w-xs">
+          <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl shadow-md px-3 sm:px-4 py-2 text-sm flex flex-col gap-0.5 max-w-[60vw] sm:max-w-xs">
             <div className="flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full ${unidades.length ? 'bg-emerald-500' : 'bg-slate-300'}`} />
               <span className="font-bold text-blue-700">{unidades.length}</span>

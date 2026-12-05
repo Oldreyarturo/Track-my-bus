@@ -14,14 +14,25 @@ export default function PanelRuta({
   if (!rutaSel) return null;
 
   return (
-    <aside
-      aria-label={`Detalle de ruta ${rutaSel.nombre}`}
-      className="w-80 max-w-[85vw] bg-white border-r border-slate-200 shadow-lg flex flex-col overflow-hidden z-10"
-    >
+    <>
+      {/* Fondo semitransparente solo en movil para cerrar tocando fuera */}
       <div
-        className="flex items-start justify-between px-4 py-3.5 border-b border-slate-100"
-        style={{ borderLeftColor: rutaSel.color_hex, borderLeftWidth: 5 }}
+        onClick={onCerrar}
+        aria-hidden="true"
+        className="md:hidden fixed inset-0 bg-slate-900/35 z-[890]"
+      />
+      <aside
+        aria-label={`Detalle de ruta ${rutaSel.nombre}`}
+        className="fixed inset-x-0 bottom-0 h-[62dvh] rounded-t-3xl z-[900] md:static md:inset-auto md:h-auto md:rounded-none md:w-80 bg-white md:border-r border-slate-200 shadow-2xl md:shadow-lg flex flex-col overflow-hidden"
       >
+        {/* Indicador visual de hoja inferior en movil */}
+        <div className="md:hidden flex justify-center pt-2 pb-1">
+          <span className="w-10 h-1 rounded-full bg-slate-300" />
+        </div>
+        <div
+          className="flex items-start justify-between px-4 py-3 border-b border-slate-100"
+          style={{ borderLeftColor: rutaSel.color_hex, borderLeftWidth: 5 }}
+        >
         <div className="min-w-0 pr-2">
           <p className="font-bold text-slate-900 truncate">{rutaSel.nombre}</p>
           <div className="flex items-center flex-wrap gap-1.5 mt-1">
@@ -171,6 +182,7 @@ export default function PanelRuta({
           )}
         </section>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

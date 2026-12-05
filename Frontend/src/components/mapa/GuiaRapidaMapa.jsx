@@ -6,7 +6,7 @@ export default function GuiaRapidaMapa({ visible, onClose, onOpen }) {
       <button
         type="button"
         onClick={onOpen}
-        className="absolute bottom-4 right-4 z-10 bg-white/95 backdrop-blur border border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-700 shadow-md rounded-full px-3.5 py-2 text-xs font-semibold transition"
+        className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 z-10 bg-white/95 backdrop-blur border border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-700 shadow-md rounded-full px-3.5 py-2 text-xs font-semibold transition"
       >
         Guía de uso
       </button>
