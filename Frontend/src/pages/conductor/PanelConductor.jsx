@@ -120,10 +120,78 @@ export default function PanelConductor() {
   const [loadingIncidencia, setLoadingIncidencia] = useState(false);
   const [incidenciaOk, setIncidenciaOk] = useState(false);
 
+  const [reconectando, setReconectando] = useState(false);
+
   const posRef = useRef(null);
   const intervalRef = useRef(null);
   const watchRef = useRef(null);
   const timerRef = useRef(null);
+  const wakeLockRef = useRef(null);
+  const activoRef = useRef(false);
+  const unidadRef = useRef("");
+
+  const solicitarWakeLock = async () => {
+    try {
+      if ("wakeLock" in navigator && !wakeLockRef.current) {
+        wakeLockRef.current = await navigator.wakeLock.request("screen");
+        wakeLockRef.current.addEventListener("release", () => {
+          wakeLockRef.current = null;
+        });
+      }
+    } catch {}
+  };
+
+  const liberarWakeLock = async () => {
+    try {
+      if (wakeLockRef.current) {
+        await wakeLockRef.current.release();
+        wakeLockRef.current = null;
+      }
+    } catch {}
+  };
+
+  const enviarPing = async () => {
+    if (!activoRef.current || !posRef.current || !unidadRef.current) return;
+    if (document.hidden || !navigator.onLine) {
+      setReconectando(true);
+      return;
+    }
+    try {
+      await api.post("/gps/ping", {
+        unidad_id: unidadRef.current,
+        latitud: posRef.current.lat,
+        longitud: posRef.current.lng,
+        velocidad_kmh: posRef.current.vel * 3.6,
+        conductor_activo: true,
+      });
+      setPings((p) => p + 1);
+      setReconectando(false);
+      setError("");
+    } catch (err) {
+      if (!err.response || !navigator.onLine) {
+        setReconectando(true);
+      } else {
+        setError("Ping: " + (err.response?.data?.error || err.message));
+      }
+    }
+  };
+
+  useEffect(() => {
+    const alVolver = () => {
+      if (!activoRef.current) return;
+      if (document.visibilityState === "visible") {
+        solicitarWakeLock();
+        enviarPing();
+      }
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("online", alVolver);
+    return () => {
+      document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener("online", alVolver);
+      liberarWakeLock();
+    };
+  }, []);
 
   useEffect(() => {
     const cargar = async () => {
@@ -156,8 +224,12 @@ export default function PanelConductor() {
         ruta_id: rutaSel,
       });
       setActivo(true);
+      activoRef.current = true;
+      unidadRef.current = unidad;
+      setReconectando(false);
       setSegundos(0);
       velAcum.current = { suma: 0, count: 0 };
+      solicitarWakeLock();
 
       timerRef.current = setInterval(() => setSegundos((s) => s + 1), 1000);
 
@@ -198,21 +270,8 @@ export default function PanelConductor() {
         const nextMs = calcularIntervaloAdaptativo(velKmh);
         setIntervaloActual(nextMs);
         intervalRef.current = setTimeout(async () => {
-          if (posRef.current) {
-            try {
-              await api.post("/gps/ping", {
-                unidad_id: unidad,
-                latitud: posRef.current.lat,
-                longitud: posRef.current.lng,
-                velocidad_kmh: posRef.current.vel * 3.6,
-                conductor_activo: true,
-              });
-              setPings((p) => p + 1);
-            } catch (err) {
-              setError("Ping: " + (err.response?.data?.error || err.message));
-            }
-          }
-          if (intervalRef.current !== null) programarPing();
+          await enviarPing();
+          if (activoRef.current && intervalRef.current !== null) programarPing();
         }, nextMs);
       };
       programarPing();
@@ -222,11 +281,14 @@ export default function PanelConductor() {
   };
 
   const terminarTurno = async () => {
+    activoRef.current = false;
     clearTimeout(intervalRef.current);
     intervalRef.current = null;
     clearInterval(timerRef.current);
     navigator.geolocation.clearWatch(watchRef.current);
+    liberarWakeLock();
     setActivo(false);
+    setReconectando(false);
     setPings(0);
     setSegundos(0);
     posRef.current = null;
@@ -404,6 +466,11 @@ export default function PanelConductor() {
                   </p>
                 </div>
               </div>
+              {reconectando && (
+                <p className="text-xs text-amber-800 bg-amber-100 border border-amber-200 rounded-lg px-3 py-1.5">
+                  Pantalla suspendida o sin señal: el rastreo se reanudará automáticamente al volver.
+                </p>
+              )}
               {error && <p className="text-red-600 text-sm">{error}</p>}
             </div>
 
