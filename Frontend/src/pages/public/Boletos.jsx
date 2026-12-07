@@ -303,7 +303,34 @@ export default function Boletos() {
     finally { setCargando(false); }
   };
 
+  const refrescarBoletos = async () => {
+    try {
+      const { data } = await api.get('/boletos/mis-boletos');
+      setBoletos(data);
+      setBoletoQR((actual) => {
+        if (!actual) return null;
+        const actualizado = data.find((item) => item.id === actual.id);
+        return actualizado && actualizado.estado === 'pagado' ? actualizado : null;
+      });
+    } catch {}
+  };
+
   useEffect(() => { cargar(); }, []);
+
+  // Actualizar estado en vivo mientras haya boletos pagados o el modal QR abierto
+  const hayPagados = boletos.some((b) => b.estado === 'pagado');
+  useEffect(() => {
+    if (!hayPagados && !boletoQR) return;
+    const id = setInterval(refrescarBoletos, 4000);
+    const onFocus = () => { if (!document.hidden) refrescarBoletos(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [hayPagados, Boolean(boletoQR)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // El estado de la credencial puede cambiar mientras la sesion esta abierta
   // (un admin la aprueba): se toma siempre del servidor.
