@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, CircleMarker, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Html5Qrcode } from "html5-qrcode";
@@ -125,6 +125,8 @@ export default function PanelConductor() {
   const [reconectando, setReconectando] = useState(false);
   const [unidadesOcupadas, setUnidadesOcupadas] = useState({});
   const [confirmandoCierre, setConfirmandoCierre] = useState(false);
+  const [rutaPolyline, setRutaPolyline] = useState([]);
+  const [rutaParadas, setRutaParadas] = useState([]);
 
   const posRef = useRef(null);
   const intervalRef = useRef(null);
@@ -222,6 +224,27 @@ export default function PanelConductor() {
     };
     cargar();
   }, [usuario?.id]);
+
+  // Cargar trazado y paradas de la ruta asignada al iniciar turno
+  useEffect(() => {
+    if (!activo || !rutaSel) {
+      setRutaPolyline([]);
+      setRutaParadas([]);
+      return;
+    }
+    Promise.all([
+      api.get(`/rutas/${rutaSel}/polyline`).catch(() => ({ data: [] })),
+      api.get(`/paradas?ruta_id=${rutaSel}`).catch(() => ({ data: [] })),
+    ]).then(([polyRes, parRes]) => {
+      setRutaPolyline(
+        (Array.isArray(polyRes.data) ? polyRes.data : []).map((p) => [
+          Number(p.latitud),
+          Number(p.longitud),
+        ]),
+      );
+      setRutaParadas(Array.isArray(parRes.data) ? parRes.data : []);
+    });
+  }, [activo, rutaSel]);
 
   const iniciarTurno = async () => {
     if (!unidad || !rutaSel) {
@@ -570,6 +593,34 @@ export default function PanelConductor() {
                       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                       attribution="&copy; OpenStreetMap contributors"
                     />
+                    {rutaPolyline.length > 1 && (
+                      <Polyline
+                        positions={rutaPolyline}
+                        pathOptions={{
+                          color: rutaActiva?.color_hex || "#2563EB",
+                          weight: 5,
+                          opacity: 0.85,
+                        }}
+                      />
+                    )}
+                    {rutaParadas.map((p, idx) => (
+                      <CircleMarker
+                        key={p.id || idx}
+                        center={[Number(p.latitud), Number(p.longitud)]}
+                        radius={p.es_terminal ? 7 : 5}
+                        pathOptions={{
+                          color: "#111827",
+                          weight: 2,
+                          fillColor: p.es_terminal ? "#111827" : "#ffffff",
+                          fillOpacity: 1,
+                        }}
+                      >
+                        <Tooltip>
+                          {idx + 1}. {p.nombre}
+                          {p.es_terminal ? " (Terminal)" : ""}
+                        </Tooltip>
+                      </CircleMarker>
+                    ))}
                     <Marker position={[pos.lat, pos.lng]} />
                     <RecenterMap lat={pos.lat} lng={pos.lng} />
                   </MapContainer>
