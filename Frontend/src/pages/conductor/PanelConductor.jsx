@@ -96,10 +96,12 @@ export default function PanelConductor() {
   const { usuario } = useAuth();
 
   const [activo, setActivo] = useState(false);
-  const [unidad, setUnidad] = useState("");
+  const [unidad, setUnidad] = useState(() => localStorage.getItem("tmb_ultima_unidad") || "");
   const [unidades, setUnidades] = useState([]);
+  const [busquedaUnidad, setBusquedaUnidad] = useState("");
+  const [busquedaRuta, setBusquedaRuta] = useState("");
   const [rutas, setRutas] = useState([]);
-  const [rutaSel, setRutaSel] = useState("");
+  const [rutaSel, setRutaSel] = useState(() => localStorage.getItem("tmb_ultima_ruta") || "");
   const [pos, setPos] = useState(null);
   const [error, setError] = useState("");
   const [pings, setPings] = useState(0);
@@ -368,6 +370,23 @@ export default function PanelConductor() {
     }
   };
 
+  const unidadesFiltradas = unidades.filter((u) => {
+    const q = busquedaUnidad.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (u.numero_economico || "").toLowerCase().includes(q) ||
+      (u.placa || "").toLowerCase().includes(q)
+    );
+  });
+  const rutasFiltradas = rutas.filter((r) => {
+    const q = busquedaRuta.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (r.nombre || "").toLowerCase().includes(q) ||
+      (r.clave || "").toLowerCase().includes(q)
+    );
+  });
+
   const rutaActiva = rutas.find((r) => String(r.id) === String(rutaSel));
   const unidadActiva = unidades.find((u) => String(u.id) === String(unidad));
 
@@ -380,36 +399,60 @@ export default function PanelConductor() {
         {!activo ? (
           <div className="bg-white rounded-2xl shadow p-6 space-y-4">
             <h2 className="font-semibold text-gray-700">Iniciar turno</h2>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-gray-600">
                 Unidad
               </label>
+              <input
+                type="search"
+                value={busquedaUnidad}
+                onChange={(e) => setBusquedaUnidad(e.target.value)}
+                placeholder="Buscar unidad por número económico o placa..."
+                className="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
               <select
                 value={unidad}
-                onChange={(e) => setUnidad(e.target.value)}
+                onChange={(e) => {
+                  setUnidad(e.target.value);
+                  if (e.target.value) localStorage.setItem("tmb_ultima_unidad", e.target.value);
+                }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="">Seleccionar unidad...</option>
-                {unidades.map((u) => (
+                <option value="">
+                  {unidadesFiltradas.length ? "Seleccionar unidad..." : "Sin unidades que coincidan"}
+                </option>
+                {unidadesFiltradas.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.numero_economico} — {u.placa}
                   </option>
                 ))}
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-gray-600">
                 Ruta
               </label>
+              <input
+                type="search"
+                value={busquedaRuta}
+                onChange={(e) => setBusquedaRuta(e.target.value)}
+                placeholder="Buscar ruta por clave o nombre..."
+                className="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
               <select
                 value={rutaSel}
-                onChange={(e) => setRutaSel(e.target.value)}
+                onChange={(e) => {
+                  setRutaSel(e.target.value);
+                  if (e.target.value) localStorage.setItem("tmb_ultima_ruta", e.target.value);
+                }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="">Seleccionar ruta...</option>
-                {rutas.map((r) => (
+                <option value="">
+                  {rutasFiltradas.length ? "Seleccionar ruta..." : "Sin rutas que coincidan"}
+                </option>
+                {rutasFiltradas.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.nombre}
+                    {r.clave ? `${r.clave} — ${r.nombre}` : r.nombre}
                   </option>
                 ))}
               </select>

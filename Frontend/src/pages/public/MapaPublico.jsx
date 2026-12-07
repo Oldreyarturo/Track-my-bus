@@ -72,6 +72,9 @@ export default function MapaPublico() {
   const [miUbicacion,    setMiUbicacion]    = useState(null);
   const [ordenCercanas,  setOrdenCercanas]  = useState(false);
   const [avisoGeo,       setAvisoGeo]       = useState('');
+  const [sinConexion,    setSinConexion]    = useState(
+    () => typeof navigator !== 'undefined' && !navigator.onLine
+  );
   const [flyTarget,      setFlyTarget]      = useState(null);
   const [paradaSel,      setParadaSel]      = useState(null);
   const [unidadDetalle,  setUnidadDetalle]  = useState(null);
@@ -105,7 +108,15 @@ export default function MapaPublico() {
     };
     init();
     intervalRef.current = setInterval(cargarUnidades, REFRESH_MS);
-    return () => clearInterval(intervalRef.current);
+    const onOnline  = () => { setSinConexion(false); cargarUnidades(); };
+    const onOffline = () => setSinConexion(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      clearInterval(intervalRef.current);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
   const cerrarPanelRuta = () => {
@@ -314,6 +325,15 @@ export default function MapaPublico() {
         limpiarFiltros={limpiarFiltros}
         hayFiltrosActivos={hayFiltrosActivos}
       />
+
+      {sinConexion && (
+        <div
+          role="status"
+          className="bg-red-600 text-white px-4 py-1.5 text-xs font-medium flex items-center justify-center text-center"
+        >
+          Sin conexión a internet — mostrando rutas, paradas y horarios guardados (modo offline).
+        </div>
+      )}
 
       {avisoGeo && (
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-800 flex items-center justify-between">
