@@ -8,14 +8,25 @@ export default function Navbar() {
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [esStandalone, setEsStandalone] = useState(
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator?.standalone)
+  );
 
   useEffect(() => {
     const handler = (e) => {
       e.preventDefault();
       setInstallPrompt(e);
     };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setEsStandalone(true);
+    };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
   }, []);
 
   const instalarPWA = async () => {
@@ -52,22 +63,27 @@ export default function Navbar() {
     <nav className="bg-blue-700 text-white shadow-md sticky top-0 z-[1000]">
       <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center gap-2 font-bold text-lg whitespace-nowrap">
-          <span aria-hidden>🚌</span> Track My Bus
+          <img
+            src="/icons/icon-192.png"
+            alt="Track My Bus"
+            className="w-8 h-8 rounded-lg bg-white p-0.5 object-contain shrink-0"
+          />
+          <span>Track My Bus</span>
         </Link>
 
         {!usuario ? (
-          <div className="flex items-center gap-2 text-sm">
-            {installPrompt && (
+          <div className="flex items-center gap-1.5 sm:gap-2 text-sm">
+            {installPrompt && !esStandalone && (
               <button type="button" onClick={instalarPWA}
-                className="bg-blue-800 text-white px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-900 whitespace-nowrap">
+                className="bg-emerald-500 text-white px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-emerald-600 whitespace-nowrap shadow-sm">
                 Instalar app
               </button>
             )}
-            <Link to="/login" className="px-3 py-2 rounded-lg hover:bg-blue-600 whitespace-nowrap">
+            <Link to="/login" className="px-2.5 sm:px-3 py-2 rounded-lg hover:bg-blue-600 whitespace-nowrap">
               Iniciar sesión
             </Link>
             <Link to="/registro"
-              className="bg-white text-blue-700 px-3 py-1.5 rounded-full font-semibold hover:bg-blue-50 whitespace-nowrap">
+              className="bg-white text-blue-700 px-2.5 sm:px-3 py-1.5 rounded-full font-semibold hover:bg-blue-50 whitespace-nowrap">
               Registrarse
             </Link>
           </div>
@@ -78,13 +94,21 @@ export default function Navbar() {
               {links.map(l => (
                 <NavLink key={l.to} to={l.to} end={l.end} className={claseLink}>{l.desktop || l.label}</NavLink>
               ))}
-              {installPrompt && (
+              {installPrompt && !esStandalone && (
                 <button type="button" onClick={instalarPWA}
-                  className="bg-blue-800 text-white px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-blue-900 whitespace-nowrap">
+                  className="bg-emerald-500 text-white px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-emerald-600 whitespace-nowrap">
                   Instalar app
                 </button>
               )}
             </div>
+
+            {/* Boton instalar rapido en movil cuando este disponible */}
+            {installPrompt && !esStandalone && (
+              <button type="button" onClick={instalarPWA}
+                className="md:hidden bg-emerald-500 text-white px-2.5 py-1.5 rounded-full text-xs font-semibold hover:bg-emerald-600 whitespace-nowrap">
+                Instalar
+              </button>
+            )}
 
             <Notificaciones />
 
@@ -116,6 +140,12 @@ export default function Navbar() {
               {l.label}
             </NavLink>
           ))}
+          {installPrompt && !esStandalone && (
+            <button type="button" onClick={() => { setMenu(false); instalarPWA(); }}
+              className="w-full mt-1 bg-emerald-500 text-white py-2.5 rounded-xl font-semibold hover:bg-emerald-600">
+              Instalar app en este dispositivo
+            </button>
+          )}
           <button onClick={handleLogout}
             className="w-full mt-2 bg-white text-blue-700 py-2.5 rounded-xl font-semibold hover:bg-blue-50">
             Cerrar sesion
