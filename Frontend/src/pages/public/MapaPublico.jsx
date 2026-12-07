@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Navbar from '../../components/Navbar';
@@ -149,8 +149,33 @@ export default function MapaPublico() {
         setMiUbicacion(coords);
         setOrdenCercanas(true);
         setFlyTarget(coords);
+
+        // Recomendar y marcar automáticamente la parada y ruta más cercanas
+        const idsRutasValidas = new Set(rutasFiltradas.map((r) => r.id));
+        const candidatas = todasParadas.filter((par) =>
+          idsRutasValidas.size ? idsRutasValidas.has(par.ruta_id) : true
+        );
+        if (candidatas.length) {
+          let mejor = candidatas[0];
+          let minKm = distanciaKm(coords[0], coords[1], mejor.latitud, mejor.longitud);
+          for (let i = 1; i < candidatas.length; i++) {
+            const d = distanciaKm(coords[0], coords[1], candidatas[i].latitud, candidatas[i].longitud);
+            if (d < minKm) { minKm = d; mejor = candidatas[i]; }
+          }
+          const metros = Math.round(minKm * 1000);
+          const minCam = Math.max(1, Math.round(metros / 80));
+          setMiParadaNombre(mejor.nombre);
+          const rutaCercana = rutas.find((r) => r.id === mejor.ruta_id);
+          if (rutaCercana && rutaSel?.id !== rutaCercana.id) {
+            seleccionarRuta(rutaCercana);
+          }
+          setAvisoGeo(
+            `Parada más cercana: ${mejor.nombre} (${metros < 1000 ? `${metros} m` : `${(metros / 1000).toFixed(1)} km`}, ~${minCam} min caminando)` +
+            (rutaCercana ? ` · Ruta recomendada: ${rutaCercana.nombre}` : '')
+          );
+        }
       },
-      () => setAvisoGeo('Activa el permiso de ubicación para ordenar paradas cercanas.'),
+      () => setAvisoGeo('Activa el permiso de ubicación para recomendar paradas y rutas cercanas.'),
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
@@ -327,6 +352,18 @@ export default function MapaPublico() {
 
             {polyline.length > 0 && (
               <Polyline positions={polyline} color={rutaSel?.color_hex || '#2563EB'} weight={4} />
+            )}
+
+            {miUbicacion && (
+              <CircleMarker
+                center={miUbicacion}
+                radius={9}
+                pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#2563EB', fillOpacity: 0.95 }}
+              >
+                <Popup>
+                  <div className="text-xs font-semibold text-blue-700">Tu ubicación actual</div>
+                </Popup>
+              </CircleMarker>
             )}
 
             {paradas.map((p) => (
