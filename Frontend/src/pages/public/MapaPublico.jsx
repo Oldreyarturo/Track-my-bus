@@ -287,8 +287,9 @@ export default function MapaPublico() {
         const buses = unidades.filter((u) => u.ruta_id === p.ruta_id);
         const etas = buses
           .map((bus) => {
-            const vel = Math.max(Number(bus.velocidad_kmh) || 20, 5);
-            const dist = distanciaKm(bus.latitud, bus.longitud, p.latitud, p.longitud);
+            const velRaw = Number(bus.velocidad_kmh) || 0;
+            const vel = velRaw >= 10 ? velRaw : 20;
+            const dist = distanciaKm(Number(bus.latitud), Number(bus.longitud), Number(p.latitud), Number(p.longitud)) * 1.2;
             return buildEtaConVentana((dist / vel) * 60);
           })
           .sort((a, b) => a.eta - b.eta);

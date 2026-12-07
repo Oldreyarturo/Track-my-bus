@@ -18,43 +18,57 @@ export function buildEtaConVentana(minutos) {
 }
 
 export function calcularETAPolyline(bus, parada, polylinePuntos) {
-  if (!bus || !parada || !polylinePuntos?.length) return null;
-  const vel = Math.max(Number(bus.velocidad_kmh) || 20, 5);
+  if (!bus || !parada) return null;
+  const latBus = Number(bus.latitud);
+  const lngBus = Number(bus.longitud);
+  const latPar = Number(parada.latitud);
+  const lngPar = Number(parada.longitud);
+  if (!Number.isFinite(latBus) || !Number.isFinite(lngBus) || !Number.isFinite(latPar) || !Number.isFinite(lngPar)) {
+    return null;
+  }
 
-  if (polylinePuntos.length < 2) {
-    const dist = distanciaKm(bus.latitud, bus.longitud, parada.latitud, parada.longitud);
+  // Si el camion esta detenido o en semaforo (< 10 km/h), usar promedio urbano 20 km/h para evitar saltos bruscos
+  const velRaw = Number(bus.velocidad_kmh) || 0;
+  const vel = velRaw >= 10 ? velRaw : 20;
+
+  if (!polylinePuntos?.length || polylinePuntos.length < 2) {
+    const dist = distanciaKm(latBus, lngBus, latPar, lngPar) * 1.2;
     return buildEtaConVentana((dist / vel) * 60);
   }
 
   let indiceBus = 0;
   let distMinBus = Infinity;
   polylinePuntos.forEach(([lat, lng], i) => {
-    const d = distanciaKm(bus.latitud, bus.longitud, lat, lng);
+    const d = distanciaKm(latBus, lngBus, Number(lat), Number(lng));
     if (d < distMinBus) { distMinBus = d; indiceBus = i; }
   });
 
   let indiceParada = 0;
   let distMinParada = Infinity;
   polylinePuntos.forEach(([lat, lng], i) => {
-    const d = distanciaKm(parada.latitud, parada.longitud, lat, lng);
+    const d = distanciaKm(latPar, lngPar, Number(lat), Number(lng));
     if (d < distMinParada) { distMinParada = d; indiceParada = i; }
   });
 
-  if (indiceParada <= indiceBus) return null;
+  // Si la parada esta en el mismo tramo o detras (ruta circular / rebote GPS), usar distancia directa con factor vial
+  if (indiceParada <= indiceBus) {
+    const distDirecta = distanciaKm(latBus, lngBus, latPar, lngPar) * 1.25;
+    return buildEtaConVentana((distDirecta / vel) * 60);
+  }
 
   let distTotal = distanciaKm(
-    bus.latitud, bus.longitud,
-    polylinePuntos[indiceBus][0], polylinePuntos[indiceBus][1]
+    latBus, lngBus,
+    Number(polylinePuntos[indiceBus][0]), Number(polylinePuntos[indiceBus][1])
   );
   for (let i = indiceBus; i < indiceParada; i++) {
     distTotal += distanciaKm(
-      polylinePuntos[i][0], polylinePuntos[i][1],
-      polylinePuntos[i + 1][0], polylinePuntos[i + 1][1]
+      Number(polylinePuntos[i][0]), Number(polylinePuntos[i][1]),
+      Number(polylinePuntos[i + 1][0]), Number(polylinePuntos[i + 1][1])
     );
   }
   distTotal += distanciaKm(
-    polylinePuntos[indiceParada][0], polylinePuntos[indiceParada][1],
-    parada.latitud, parada.longitud
+    Number(polylinePuntos[indiceParada][0]), Number(polylinePuntos[indiceParada][1]),
+    latPar, lngPar
   );
 
   return buildEtaConVentana((distTotal / vel) * 60);
