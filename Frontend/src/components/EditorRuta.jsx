@@ -70,6 +70,14 @@ const iconoParada = (n, terminal) => L.divIcon({
  */
 export default function EditorRuta({ puntos, setPuntos, paradas, setParadas, color = '#2563EB' }) {
   const [modo, setModo] = useState('recorrido')
+  const [confirmando, setConfirmando] = useState(null) // 'recorrido' | 'paradas' | 'todo' | null
+
+  const ejecutarBorrado = () => {
+    if (confirmando === 'recorrido') setPuntos([])
+    else if (confirmando === 'paradas') setParadas([])
+    else if (confirmando === 'todo') { setPuntos([]); setParadas([]) }
+    setConfirmando(null)
+  }
 
   const onClic = (latlng, map) => {
     if (modo === 'recorrido') {
@@ -149,21 +157,65 @@ export default function EditorRuta({ puntos, setPuntos, paradas, setParadas, col
         </MapContainer>
 
         {/* Acciones flotantes */}
-        <div className="absolute bottom-2 left-2 right-2 flex justify-between gap-2 z-[500] pointer-events-none">
+        <div className="absolute bottom-2 left-2 right-2 flex flex-wrap justify-between gap-2 z-[500] pointer-events-none">
           {modo === 'recorrido' && puntos.length > 0 && (
             <>
               <button type="button" onClick={() => setPuntos(prev => prev.slice(0, -1))}
-                className="pointer-events-auto bg-white shadow rounded-full px-3 py-1.5 text-xs font-semibold text-gray-700">
+                className="pointer-events-auto bg-white shadow rounded-full px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
                 ↶ Deshacer punto
               </button>
-              <button type="button" onClick={() => confirm('¿Borrar todo el recorrido?') && setPuntos([])}
-                className="pointer-events-auto bg-white shadow rounded-full px-3 py-1.5 text-xs font-semibold text-red-600">
+              <button type="button" onClick={() => setConfirmando('recorrido')}
+                className="pointer-events-auto bg-white shadow rounded-full px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">
                 Borrar recorrido
               </button>
             </>
           )}
         </div>
       </div>
+
+      {/* Barra de limpieza rapida y confirmacion segura */}
+      {(puntos.length > 0 || paradas.length > 0) && (
+        confirmando ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-red-800">
+              {confirmando === 'recorrido' && `¿Seguro que deseas borrar los ${puntos.length} puntos del recorrido?`}
+              {confirmando === 'paradas' && `¿Seguro que deseas borrar todas las paradas (${paradas.length})?`}
+              {confirmando === 'todo' && `¿Seguro que deseas borrar todo el recorrido (${puntos.length} pts) y todas las paradas (${paradas.length})?`}
+            </span>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmando(null)}
+                className="px-3 py-1 rounded-lg bg-white border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50">
+                Cancelar
+              </button>
+              <button type="button" onClick={ejecutarBorrado}
+                className="px-3 py-1 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700">
+                Sí, borrar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+            {puntos.length > 0 && (
+              <button type="button" onClick={() => setConfirmando('recorrido')}
+                className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 font-semibold hover:bg-red-50">
+                Borrar recorrido ({puntos.length})
+              </button>
+            )}
+            {paradas.length > 0 && (
+              <button type="button" onClick={() => setConfirmando('paradas')}
+                className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 font-semibold hover:bg-red-50">
+                Borrar paradas ({paradas.length})
+              </button>
+            )}
+            {puntos.length > 0 && paradas.length > 0 && (
+              <button type="button" onClick={() => setConfirmando('todo')}
+                className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700">
+                Limpiar ruta completa
+              </button>
+            )}
+          </div>
+        )
+      )}
 
       {/* Lista de paradas */}
       {paradas.length > 0 && (
