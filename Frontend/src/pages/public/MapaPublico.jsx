@@ -48,7 +48,14 @@ const DIAS = {
 function FlyTo({ target }) {
   const map = useMap();
   useEffect(() => {
-    if (target) map.flyTo(target, 15, { duration: 0.9 });
+    if (!target) return;
+    if (target.bounds?.length) {
+      map.invalidateSize();
+      map.fitBounds(target.bounds, { padding: [40, 40], maxZoom: 16, animate: true });
+    } else if (target.coords) {
+      map.invalidateSize();
+      map.flyTo(target.coords, target.zoom || 16, { duration: 0.8 });
+    }
   }, [target, map]);
   return null;
 }
@@ -142,9 +149,19 @@ export default function MapaPublico() {
         api.get(`/paradas?ruta_id=${ruta.id}`),
         api.get(`/horarios?ruta_id=${ruta.id}`),
       ]);
-      setPolyline(poly.data.map((p) => [p.latitud, p.longitud]));
+      const pts = poly.data.map((p) => [Number(p.latitud), Number(p.longitud)]);
+      setPolyline(pts);
       setParadas(pars.data);
       setHorarios(hors.data);
+      const puntosEncuadre = [
+        ...pts,
+        ...pars.data.map((p) => [Number(p.latitud), Number(p.longitud)]),
+      ];
+      if (puntosEncuadre.length >= 2) {
+        setFlyTarget({ bounds: puntosEncuadre, ts: Date.now() });
+      } else if (puntosEncuadre.length === 1) {
+        setFlyTarget({ coords: puntosEncuadre[0], zoom: 15, ts: Date.now() });
+      }
     } catch {}
   };
 
@@ -175,7 +192,11 @@ export default function MapaPublico() {
           const metros = Math.round(minKm * 1000);
           const minCam = Math.max(1, Math.round(metros / 80));
           const fueraDeZona = minKm > 25;
-          setFlyTarget(fueraDeZona ? [mejor.latitud, mejor.longitud] : coords);
+          setFlyTarget({
+            coords: fueraDeZona ? [Number(mejor.latitud), Number(mejor.longitud)] : coords,
+            zoom: 15,
+            ts: Date.now(),
+          });
           setMiParadaNombre(mejor.nombre);
           const rutaCercana = rutas.find((r) => r.id === mejor.ruta_id);
           if (rutaCercana && rutaSel?.id !== rutaCercana.id) {
@@ -189,7 +210,7 @@ export default function MapaPublico() {
                 (rutaCercana ? ` · Ruta recomendada: ${rutaCercana.nombre}` : '')
           );
         } else {
-          setFlyTarget(coords);
+          setFlyTarget({ coords, zoom: 15, ts: Date.now() });
         }
       },
       () => setAvisoGeo('Activa el permiso de ubicación para recomendar paradas y rutas cercanas.'),
@@ -309,7 +330,7 @@ export default function MapaPublico() {
         onMiParadaChange={(nombre) => {
           setMiParadaNombre(nombre);
           const match = todasParadas.find((p) => p.nombre === nombre);
-          if (match) setFlyTarget([match.latitud, match.longitud]);
+          if (match) setFlyTarget({ coords: [Number(match.latitud), Number(match.longitud)], zoom: 16, ts: Date.now() });
         }}
         tipoFiltro={tipoFiltro}
         onTipoFiltroChange={setTipoFiltro}
@@ -355,7 +376,7 @@ export default function MapaPublico() {
             horariosPorDia={horariosPorDia}
             onSeleccionarParada={(p) => {
               setParadaSel(p);
-              setFlyTarget([p.latitud, p.longitud]);
+              setFlyTarget({ coords: [Number(p.latitud), Number(p.longitud)], zoom: 16, ts: Date.now() });
               if (window.innerWidth < 768) setPanelOpen(false);
             }}
             onCerrar={cerrarPanelRuta}
