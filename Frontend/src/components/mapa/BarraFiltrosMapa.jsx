@@ -33,6 +33,7 @@ export default function BarraFiltrosMapa({
       {/* Fila 1: busqueda + boton de filtros (movil) + Cercanas + filtros inline en escritorio */}
       <div className="flex gap-2 items-center flex-wrap md:flex-nowrap">
         <input
+          data-tour="buscar"
           type="text"
           placeholder="Buscar ruta o clave..."
           aria-label="Buscar ruta"
@@ -43,6 +44,7 @@ export default function BarraFiltrosMapa({
 
         {/* Boton desplegable de filtros solo en movil */}
         <button
+          data-tour="filtros"
           type="button"
           onClick={() => setFiltrosAbiertos((v) => !v)}
           aria-expanded={filtrosAbiertos}
@@ -56,6 +58,7 @@ export default function BarraFiltrosMapa({
         </button>
 
         <button
+          data-tour="cercanas"
           type="button"
           onClick={onUbicarme}
           aria-pressed={ordenCercanas}
@@ -76,6 +79,7 @@ export default function BarraFiltrosMapa({
         >
           {nombresParadas.length > 0 && (
             <select
+              data-tour="miparada"
               value={miParadaNombre}
               onChange={(e) => {
                 onMiParadaChange(e.target.value);
@@ -132,7 +136,7 @@ export default function BarraFiltrosMapa({
       </div>
 
       {/* Fila 2: tira horizontal deslizable de rutas */}
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
+      <div data-tour="rutas" className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1">
         {rutasFiltradas.map((r) => {
           const seleccionada = rutaSel?.id === r.id;
           const tieneBus = unidades.some((u) => u.ruta_id === r.id);

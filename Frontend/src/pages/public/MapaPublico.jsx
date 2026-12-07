@@ -562,7 +562,7 @@ export default function MapaPublico() {
             onCerrar={() => setMiParadaNombre('')}
           />
 
-          <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl shadow-md px-3 sm:px-4 py-2 text-sm flex flex-col gap-0.5 max-w-[60vw] sm:max-w-xs">
+          <div data-tour="estado" className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl shadow-md px-3 sm:px-4 py-2 text-sm flex flex-col gap-0.5 max-w-[60vw] sm:max-w-xs">
             <div className="flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full ${unidades.length ? 'bg-emerald-500' : 'bg-slate-300'}`} />
               <span className="font-bold text-blue-700">{unidades.length}</span>
