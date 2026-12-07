@@ -463,6 +463,7 @@ export default function MapaPublico() {
             horariosPorDia={horariosPorDia}
             onSeleccionarParada={(p) => {
               setParadaSel(p);
+              setMiParadaNombre(p.nombre);
               setFlyTarget({ coords: [Number(p.latitud), Number(p.longitud)], zoom: 16, ts: Date.now() });
               if (window.innerWidth < 768) setPanelOpen(false);
             }}
@@ -514,6 +515,16 @@ export default function MapaPublico() {
                     ) : busesEnRuta.length === 0 ? (
                       <p className="text-slate-400 text-xs">Sin buses activos</p>
                     ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParadaSel(p);
+                        setMiParadaNombre(p.nombre);
+                      }}
+                      className="mt-1 w-full bg-blue-700 text-white text-xs font-semibold py-1.5 px-2.5 rounded-lg hover:bg-blue-800 transition"
+                    >
+                      Elegir esta parada para aviso
+                    </button>
                   </div>
                 </Popup>
               </Marker>
