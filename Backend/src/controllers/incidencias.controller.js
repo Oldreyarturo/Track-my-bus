@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { notificar, idsStaff, limpiarNotificacionesStaff } from '../utils/notificar.js';
 
 export async function listar(req, res, next) {
   try {
@@ -33,16 +34,38 @@ export async function crear(req, res, next) {
        VALUES (?,?,?,?,?,?,?)`,
       [unidad_id||null, ruta_id||null, req.user.id, tipo, descripcion||null, latitud||null, longitud||null]
     );
+    const staff = await idsStaff();
+    await notificar(
+      staff,
+      'incidencia',
+      `Nueva incidencia: ${tipo}`,
+      descripcion || 'Un conductor reporto una incidencia en ruta.',
+      { url: '/dashboard/incidencias', ref: `incidencia:${r.insertId}` }
+    );
     res.status(201).json({ id: r.insertId, message: 'Incidencia reportada' });
   } catch(err) { next(err); }
 }
 
 export async function resolver(req, res, next) {
   try {
+    const [[inc]] = await pool.query(
+      'SELECT reportado_por, tipo FROM incidencias WHERE id=?',
+      [req.params.id]
+    );
     await pool.query(
       `UPDATE incidencias SET activa=0, resuelta_at=NOW() WHERE id=?`,
       [req.params.id]
     );
+    await limpiarNotificacionesStaff(`incidencia:${req.params.id}`);
+    if (inc?.reportado_por && inc.reportado_por !== req.user.id) {
+      await notificar(
+        inc.reportado_por,
+        'incidencia',
+        `Incidencia resuelta (${inc.tipo})`,
+        'El equipo operativo marco tu reporte como resuelto.',
+        { url: '/conductor' }
+      );
+    }
     res.json({ message: 'Incidencia resuelta' });
   } catch(err) { next(err); }
 }
