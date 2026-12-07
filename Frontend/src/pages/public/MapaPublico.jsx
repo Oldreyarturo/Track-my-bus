@@ -346,13 +346,25 @@ export default function MapaPublico() {
               ? `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) está llegando a ${miParadaNombre}.`
               : `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) llega en ~${etaMin} min a ${miParadaNombre}.`;
           setAvisoLlegada(msg);
+          if (typeof navigator !== 'undefined' && navigator.vibrate) {
+            try { navigator.vibrate([200, 100, 200]); } catch {}
+          }
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            try {
-              new Notification('Track My Bus — Camión llegando', {
-                body: msg,
-                icon: '/icons/icon-192.png',
-              });
-            } catch {}
+            const notifOpts = {
+              body: msg,
+              icon: '/icons/icon-192.png',
+              badge: '/icons/icon-192.png',
+              tag: `llegada-${bus.unidad_id}`,
+            };
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.ready
+                .then((reg) => reg.showNotification('Track My Bus — Camión llegando', notifOpts))
+                .catch(() => {
+                  try { new Notification('Track My Bus — Camión llegando', notifOpts); } catch {}
+                });
+            } else {
+              try { new Notification('Track My Bus — Camión llegando', notifOpts); } catch {}
+            }
           }
         }
       }
