@@ -28,6 +28,17 @@ export async function ping(req, res, next) {
     return res.status(422).json({ error: 'Velocidad reportada fuera de rango operativo' });
 
   try {
+    // Evitar mezcla de telemetria si otro conductor ya tomo esta unidad
+    const [asig] = await pool.query(
+      'SELECT id, ruta_id, conductor_id FROM asignaciones WHERE unidad_id=? AND activo=1 LIMIT 1',
+      [unidad_id]
+    );
+    if (req.user?.rol === 'conductor' && asig[0] && asig[0].conductor_id !== req.user.id) {
+      return res.status(409).json({
+        error: 'Esta unidad está en turno activo con otro conductor. Selecciona otra unidad.',
+      });
+    }
+
     // Validacion anti-Fake GPS: detectar saltos imposibles respecto al ultimo ping activo
     const [[prev]] = await pool.query(
       `SELECT latitud, longitud, conductor_activo,
@@ -55,9 +66,6 @@ export async function ping(req, res, next) {
          velocidad_kmh=VALUES(velocidad_kmh),rumbo=VALUES(rumbo),
          conductor_activo=VALUES(conductor_activo),updated_at=NOW()`,
       [unidad_id, lat, lng, vel, rumbo || null, conductor_activo ? 1 : 0]
-    );
-    const [asig] = await pool.query(
-      'SELECT id, ruta_id FROM asignaciones WHERE unidad_id=? AND activo=1 LIMIT 1', [unidad_id]
     );
     await pool.query(
       `INSERT INTO historial_posiciones (unidad_id,asignacion_id,latitud,longitud,velocidad_kmh,rumbo)

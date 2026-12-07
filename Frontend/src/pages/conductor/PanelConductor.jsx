@@ -123,6 +123,8 @@ export default function PanelConductor() {
   const [incidenciaOk, setIncidenciaOk] = useState(false);
 
   const [reconectando, setReconectando] = useState(false);
+  const [unidadesOcupadas, setUnidadesOcupadas] = useState({});
+  const [confirmandoCierre, setConfirmandoCierre] = useState(false);
 
   const posRef = useRef(null);
   const intervalRef = useRef(null);
@@ -198,16 +200,28 @@ export default function PanelConductor() {
   useEffect(() => {
     const cargar = async () => {
       try {
-        const [u, r] = await Promise.all([
+        const [u, r, a] = await Promise.all([
           api.get("/unidades"),
           api.get("/rutas"),
+          api.get("/asignaciones?activo=true").catch(() => ({ data: [] })),
         ]);
         setUnidades(u.data);
         setRutas(r.data);
+        const ocupadas = {};
+        (Array.isArray(a.data) ? a.data : []).forEach((asig) => {
+          if (asig.en_linea && asig.conductor_id !== usuario?.id) {
+            ocupadas[String(asig.unidad_id)] = {
+              conductor: asig.conductor,
+              ruta: asig.ruta,
+            };
+          }
+        });
+        setUnidadesOcupadas(ocupadas);
+        setUnidad((prev) => (prev && ocupadas[String(prev)] ? "" : prev));
       } catch {}
     };
     cargar();
-  }, []);
+  }, [usuario?.id]);
 
   const iniciarTurno = async () => {
     if (!unidad || !rutaSel) {
@@ -421,11 +435,15 @@ export default function PanelConductor() {
                 <option value="">
                   {unidadesFiltradas.length ? "Seleccionar unidad..." : "Sin unidades que coincidan"}
                 </option>
-                {unidadesFiltradas.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.numero_economico} — {u.placa}
-                  </option>
-                ))}
+                {unidadesFiltradas.map((u) => {
+                  const ocupada = unidadesOcupadas[String(u.id)];
+                  return (
+                    <option key={u.id} value={u.id} disabled={Boolean(ocupada)}>
+                      {u.numero_economico} — {u.placa}
+                      {ocupada ? ` (En turno: ${ocupada.conductor} · ${ocupada.ruta})` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="space-y-1.5">
@@ -636,12 +654,37 @@ export default function PanelConductor() {
               Reportar incidencia
             </button>
 
-            <button
-              onClick={terminarTurno}
-              className="w-full bg-red-600 text-white py-3 rounded-xl font-bold text-lg hover:bg-red-700 transition"
-            >
-              Terminar turno
-            </button>
+            {!confirmandoCierre ? (
+              <button
+                onClick={() => setConfirmandoCierre(true)}
+                className="w-full bg-red-600 text-white py-3 rounded-xl font-bold text-lg hover:bg-red-700 transition"
+              >
+                Terminar turno
+              </button>
+            ) : (
+              <div className="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-3 text-center">
+                <p className="text-sm font-semibold text-red-800">
+                  ¿Seguro que deseas terminar el turno? Se detendrá el envío de ubicación GPS.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setConfirmandoCierre(false)}
+                    className="flex-1 bg-white border border-gray-300 text-gray-700 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50 transition"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={() => {
+                      setConfirmandoCierre(false);
+                      terminarTurno();
+                    }}
+                    className="flex-1 bg-red-600 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 transition"
+                  >
+                    Sí, terminar turno
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
