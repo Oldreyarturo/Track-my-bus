@@ -64,7 +64,7 @@ export default function Navbar() {
       <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
         <Link to="/" className="flex items-center gap-2 font-bold text-lg whitespace-nowrap">
           <img
-            src="/icons/icon-192.png"
+            src="/icons/icon-192.png?v=2"
             alt="Track My Bus"
             className="w-8 h-8 rounded-lg bg-white p-0.5 object-contain shrink-0"
           />

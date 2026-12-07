@@ -1,6 +1,6 @@
-const CACHE_NAME = 'trackmybus-v5'
+const CACHE_NAME = 'trackmybus-v6'
 const API_STATIC_CACHE = 'trackmybus-api-static-v1'
-const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/logo-tmb.png']
+const APP_SHELL = ['/', '/index.html', '/manifest.json?v=2', '/icons/icon-192.png?v=2', '/icons/icon-512.png?v=2', '/logo-tmb.png']
 const STATIC_API_PREFIXES = ['/api/rutas', '/api/paradas', '/api/horarios']
 
 self.addEventListener('install', event => {
