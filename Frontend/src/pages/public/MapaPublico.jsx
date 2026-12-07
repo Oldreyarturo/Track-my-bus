@@ -28,8 +28,57 @@ const busIcon = new L.Icon({
   iconSize:    [36, 36],
   iconAnchor:  [18, 18],
   popupAnchor: [0, -18],
-  className:   'tmb-bus-marker',
 });
+
+/** Marcador de autobus con interpolacion fluida a 60 FPS entre pings GPS. */
+function SmoothBusMarker({ position, icon, children }) {
+  const markerRef = useRef(null);
+  const prevPosRef = useRef(position);
+  const rafRef = useRef(null);
+
+  useEffect(() => {
+    const marker = markerRef.current;
+    const from = prevPosRef.current;
+    const to = position;
+    if (!marker || !from || !to) {
+      prevPosRef.current = to;
+      return;
+    }
+    const dLat = to[0] - from[0];
+    const dLng = to[1] - from[1];
+    // Si no se movio o es un salto enorme (> ~2 km), mover directo sin animar
+    if ((Math.abs(dLat) < 1e-7 && Math.abs(dLng) < 1e-7) || Math.abs(dLat) > 0.02 || Math.abs(dLng) > 0.02) {
+      marker.setLatLng(to);
+      prevPosRef.current = to;
+      return;
+    }
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    const duracionMs = 1800;
+    const inicio = performance.now();
+
+    const animar = (ahora) => {
+      const t = Math.min(1, (ahora - inicio) / duracionMs);
+      const cur = [from[0] + dLat * t, from[1] + dLng * t];
+      marker.setLatLng(cur);
+      prevPosRef.current = cur;
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(animar);
+      } else {
+        prevPosRef.current = to;
+        rafRef.current = null;
+      }
+    };
+    rafRef.current = requestAnimationFrame(animar);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [position[0], position[1]]);
+
+  return (
+    <Marker ref={markerRef} position={prevPosRef.current || position} icon={icon}>
+      {children}
+    </Marker>
+  );
+}
 
 const paradaIcon = (esTerminal) => new L.Icon({
   iconUrl: esTerminal
@@ -532,7 +581,7 @@ export default function MapaPublico() {
             ))}
 
             {unidades.map((u) => (
-              <Marker key={u.unidad_id} position={[u.latitud, u.longitud]} icon={busIcon}>
+              <SmoothBusMarker key={u.unidad_id} position={[Number(u.latitud), Number(u.longitud)]} icon={busIcon}>
                 <Popup>
                   <div className="text-sm space-y-1">
                     <p className="font-bold text-slate-900">{u.ruta || 'Sin ruta'}</p>
@@ -550,7 +599,7 @@ export default function MapaPublico() {
                     </button>
                   </div>
                 </Popup>
-              </Marker>
+              </SmoothBusMarker>
             ))}
           </MapContainer>
 
