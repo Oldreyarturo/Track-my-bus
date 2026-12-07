@@ -135,6 +135,7 @@ export default function PanelConductor() {
   const wakeLockRef = useRef(null);
   const activoRef = useRef(false);
   const unidadRef = useRef("");
+  const ultimoPingMsRef = useRef(0);
 
   const solicitarWakeLock = async () => {
     try {
@@ -171,6 +172,7 @@ export default function PanelConductor() {
         conductor_activo: true,
       });
       setPings((p) => p + 1);
+      ultimoPingMsRef.current = Date.now();
       setReconectando(false);
       setError("");
     } catch (err) {
@@ -286,7 +288,8 @@ export default function PanelConductor() {
         velAcum.current.suma += kmh;
         velAcum.current.count += 1;
         setVelProm(velAcum.current.suma / velAcum.current.count);
-        if (enviarAhora || esPrimera) enviarPing();
+        const pasoMinimo = Date.now() - ultimoPingMsRef.current >= 2000;
+        if (enviarAhora || esPrimera || pasoMinimo) enviarPing();
       };
 
       const manejarErrorGps = (err) => {
@@ -315,7 +318,7 @@ export default function PanelConductor() {
       watchRef.current = navigator.geolocation.watchPosition(
         (p) => actualizarPosicion(p, false),
         manejarErrorGps,
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 25000 },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 25000 },
       );
 
       const programarPing = () => {

@@ -28,6 +28,7 @@ const busIcon = new L.Icon({
   iconSize:    [36, 36],
   iconAnchor:  [18, 18],
   popupAnchor: [0, -18],
+  className:   'tmb-bus-marker',
 });
 
 const paradaIcon = (esTerminal) => new L.Icon({
@@ -39,7 +40,7 @@ const paradaIcon = (esTerminal) => new L.Icon({
 });
 
 const COLIMA = [19.2433, -103.7241];
-const REFRESH_MS = 3000;
+const REFRESH_MS = 2000;
 const DIAS = {
   0: 'Domingo', 1: 'Lunes', 2: 'Martes', 3: 'Miércoles',
   4: 'Jueves', 5: 'Viernes', 6: 'Sábado',

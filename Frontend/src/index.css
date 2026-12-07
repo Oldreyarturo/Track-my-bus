@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* Deslizamiento suave del icono del autobus en Leaflet sin saltos bruscos */
+.tmb-bus-marker {
+  transition: transform 1.4s linear !important;
+}
