@@ -79,6 +79,9 @@ export default function MapaPublico() {
   const [miUbicacion,    setMiUbicacion]    = useState(null);
   const [ordenCercanas,  setOrdenCercanas]  = useState(false);
   const [avisoGeo,       setAvisoGeo]       = useState('');
+  const [alertaLlegada,  setAlertaLlegada]  = useState(false);
+  const [avisoLlegada,   setAvisoLlegada]   = useState('');
+  const notificadosRef = useRef(new Set());
   const [sinConexion,    setSinConexion]    = useState(
     () => typeof navigator !== 'undefined' && !navigator.onLine
   );
@@ -313,6 +316,61 @@ export default function MapaPublico() {
     return conDist;
   }, [paradas, miUbicacion, ordenCercanas]);
 
+  // Reiniciar unidades ya notificadas cuando cambia la parada seleccionada
+  useEffect(() => {
+    notificadosRef.current.clear();
+    setAvisoLlegada('');
+    if (!miParadaNombre) setAlertaLlegada(false);
+  }, [miParadaNombre]);
+
+  // Vigilar si alguna unidad esta llegando (<= 3 min o <= 250 m) a la parada elegida
+  useEffect(() => {
+    if (!alertaLlegada || !miParadaNombre || !rutasEnMiParada.length) return;
+    for (const item of rutasEnMiParada) {
+      if (!item.busesActivos) continue;
+      const buses = unidades.filter((u) => u.ruta_id === item.parada.ruta_id);
+      for (const bus of buses) {
+        const distKm = distanciaKm(
+          Number(bus.latitud),
+          Number(bus.longitud),
+          Number(item.parada.latitud),
+          Number(item.parada.longitud)
+        );
+        const etaMin = item.eta?.eta ?? Infinity;
+        const clave = `${miParadaNombre}:${bus.unidad_id}`;
+        if ((distKm <= 0.25 || etaMin <= 3) && !notificadosRef.current.has(clave)) {
+          notificadosRef.current.add(clave);
+          const msg =
+            distKm <= 0.25
+              ? `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) está llegando a ${miParadaNombre}.`
+              : `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) llega en ~${etaMin} min a ${miParadaNombre}.`;
+          setAvisoLlegada(msg);
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification('Track My Bus — Camión llegando', {
+                body: msg,
+                icon: '/icons/icon-192.png',
+              });
+            } catch {}
+          }
+        }
+      }
+    }
+  }, [alertaLlegada, miParadaNombre, rutasEnMiParada, unidades]);
+
+  const toggleAlertaLlegada = async () => {
+    if (alertaLlegada) {
+      setAlertaLlegada(false);
+      setAvisoLlegada('');
+      return;
+    }
+    notificadosRef.current.clear();
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch {}
+    }
+    setAlertaLlegada(true);
+  };
+
   const ocultarGuia = () => {
     setGuiaVisible(false);
     localStorage.setItem('tmb_guia_oculta', '1');
@@ -353,6 +411,22 @@ export default function MapaPublico() {
           className="bg-red-600 text-white px-4 py-1.5 text-xs font-medium flex items-center justify-center text-center"
         >
           Sin conexión a internet — mostrando rutas, paradas y horarios guardados (modo offline).
+        </div>
+      )}
+
+      {avisoLlegada && (
+        <div
+          role="alert"
+          className="bg-emerald-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3"
+        >
+          <span>{avisoLlegada}</span>
+          <button
+            type="button"
+            onClick={() => setAvisoLlegada('')}
+            className="underline text-xs shrink-0"
+          >
+            Entendido
+          </button>
         </div>
       )}
 
@@ -458,6 +532,8 @@ export default function MapaPublico() {
           <TarjetaMiParada
             miParadaNombre={miParadaNombre}
             rutasEnMiParada={rutasEnMiParada}
+            alertaActiva={alertaLlegada}
+            onToggleAlerta={toggleAlertaLlegada}
             onSeleccionarRuta={seleccionarRuta}
             onCerrar={() => setMiParadaNombre('')}
           />

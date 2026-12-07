@@ -4,6 +4,8 @@ import { getEtaBadgeClass } from '../../util/geo';
 export default function TarjetaMiParada({
   miParadaNombre,
   rutasEnMiParada,
+  alertaActiva,
+  onToggleAlerta,
   onSeleccionarRuta,
   onCerrar,
 }) {
@@ -27,6 +29,20 @@ export default function TarjetaMiParada({
           ×
         </button>
       </div>
+
+      {onToggleAlerta && (
+        <button
+          type="button"
+          onClick={onToggleAlerta}
+          className={`w-full py-1.5 px-3 rounded-xl text-xs font-semibold transition border ${
+            alertaActiva
+              ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+              : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+          }`}
+        >
+          {alertaActiva ? 'Alerta activa (avisa al llegar ≤ 3 min)' : 'Avisarme cuando llegue un camión'}
+        </button>
+      )}
 
       <div className="space-y-1.5 max-h-52 overflow-y-auto">
         {rutasEnMiParada.map((item, idx) => (
