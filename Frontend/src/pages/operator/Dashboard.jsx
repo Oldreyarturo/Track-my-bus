@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import api from "../../api/axios";
 import Navbar from "../../components/Navbar";
+import { useAuth } from "../../context/AuthContext";
 
 const COLOR_MAP = {
   blue: "bg-blue-50 text-blue-700 border-blue-100",
@@ -48,6 +49,8 @@ function formatFecha(iso) {
 }
 
 export default function Dashboard() {
+  const { usuario } = useAuth();
+  const esAdmin = usuario?.rol === "admin";
   const [resumen, setResumen] = useState(null);
   const [boletosDia, setBoletosDia] = useState([]);
   const [incTipo, setIncTipo] = useState([]);
@@ -137,6 +140,7 @@ export default function Dashboard() {
                   to: "/dashboard/zonas",
                   label: "Zonas",
                   desc: "Areas donde operan las rutas",
+                  soloAdmin: true,
                 },
                 {
                   to: "/dashboard/horarios",
@@ -157,13 +161,17 @@ export default function Dashboard() {
                   to: "/dashboard/usuarios",
                   label: "Usuarios",
                   desc: "Gestionar usuarios y roles",
+                  soloAdmin: true,
                 },
                 {
                   to: "/dashboard/empresas",
                   label: "Empresas",
                   desc: "Gestionar empresas de transporte",
+                  soloAdmin: true,
                 },
-              ].map((item) => (
+              ]
+                .filter((item) => !item.soloAdmin || esAdmin)
+                .map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
