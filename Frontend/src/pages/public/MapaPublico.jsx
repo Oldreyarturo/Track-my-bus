@@ -23,12 +23,56 @@ L.Icon.Default.mergeOptions({
   shadowUrl:     'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-const busIcon = new L.Icon({
-  iconUrl:     'https://cdn-icons-png.flaticon.com/512/3448/3448339.png',
-  iconSize:    [36, 36],
-  iconAnchor:  [18, 18],
-  popupAnchor: [0, -18],
-});
+const busIconCache = new Map();
+const crearBusIcon = (color = '#1D4ED8', etiqueta = '') => {
+  const safeColor = /^#[0-9A-Fa-f]{3,8}$/.test(color || '') ? color : '#1D4ED8';
+  const cacheKey = `${safeColor}|${etiqueta}`;
+  if (busIconCache.has(cacheKey)) return busIconCache.get(cacheKey);
+  const badge = etiqueta ? `<span style="position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;font:700 9px system-ui,sans-serif;padding:1px 5px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)">${String(etiqueta).slice(0, 8)}</span>` : '';
+  const icono = L.divIcon({
+    className: '',
+    iconSize: [40, 44],
+    iconAnchor: [20, 22],
+    popupAnchor: [0, -22],
+    html: `
+      <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 3px 4px rgba(15,23,42,.38));">
+        <svg viewBox="0 0 48 48" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
+          <rect x="8" y="4" width="32" height="36" rx="8" fill="${safeColor}" stroke="#FFFFFF" stroke-width="2.5"/>
+          <rect x="13" y="9" width="22" height="12" rx="3" fill="#E0F2FE"/>
+          <rect x="18" y="6" width="12" height="2.2" rx="1.1" fill="#FFFFFF" opacity="0.85"/>
+          <circle cx="15.5" cy="28.5" r="2.6" fill="#FEF08A"/>
+          <circle cx="32.5" cy="28.5" r="2.6" fill="#FEF08A"/>
+          <rect x="20" y="27.2" width="8" height="2.6" rx="1.3" fill="#FFFFFF" opacity="0.85"/>
+          <rect x="12" y="39" width="6" height="4.5" rx="2" fill="#0F172A"/>
+          <rect x="30" y="39" width="6" height="4.5" rx="2" fill="#0F172A"/>
+          <rect x="5" y="13" width="3" height="7" rx="1.5" fill="${safeColor}"/>
+          <rect x="40" y="13" width="3" height="7" rx="1.5" fill="${safeColor}"/>
+        </svg>
+        ${badge}
+      </div>
+    `,
+  });
+  busIconCache.set(cacheKey, icono);
+  return icono;
+};
+
+function reproducirTonoAviso() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {}
+}
 
 /** Marcador de autobus con interpolacion fluida a 60 FPS entre pings GPS. */
 function SmoothBusMarker({ position, icon, children }) {
@@ -374,7 +418,7 @@ export default function MapaPublico() {
     if (!miParadaNombre) setAlertaLlegada(false);
   }, [miParadaNombre]);
 
-  // Vigilar si alguna unidad esta llegando (<= 3 min o <= 250 m) a la parada elegida
+  // Vigilar si alguna unidad se acerca (<= 3 min / <= 250 m) o ya llego (<= 80 m) a la parada elegida
   useEffect(() => {
     if (!alertaLlegada || !miParadaNombre || !rutasEnMiParada.length) return;
     for (const item of rutasEnMiParada) {
@@ -388,32 +432,38 @@ export default function MapaPublico() {
           Number(item.parada.longitud)
         );
         const etaMin = item.eta?.eta ?? Infinity;
-        const clave = `${miParadaNombre}:${bus.unidad_id}`;
-        if ((distKm <= 0.25 || etaMin <= 3) && !notificadosRef.current.has(clave)) {
+        const llegoYa = distKm <= 0.08;
+        const estaCerca = distKm <= 0.25 || etaMin <= 3;
+        const fase = llegoYa ? 'llego' : estaCerca ? 'cerca' : null;
+        if (!fase) continue;
+
+        const clave = `${miParadaNombre}:${bus.unidad_id}:${fase}`;
+        if (!notificadosRef.current.has(clave)) {
           notificadosRef.current.add(clave);
-          const msg =
-            distKm <= 0.25
-              ? `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) está llegando a ${miParadaNombre}.`
-              : `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) llega en ~${etaMin} min a ${miParadaNombre}.`;
+          const titulo = llegoYa ? 'Track My Bus — ¡Tu camión llegó!' : 'Track My Bus — Camión llegando';
+          const msg = llegoYa
+            ? `¡Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) ya llegó a ${miParadaNombre}!`
+            : `Tu unidad (${item.rutaNombre} · ${bus.numero_economico}) llega en ~${etaMin} min a ${miParadaNombre}.`;
           setAvisoLlegada(msg);
+          reproducirTonoAviso();
           if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate([200, 100, 200]); } catch {}
+            try { navigator.vibrate(llegoYa ? [250, 100, 250, 100, 250] : [200, 100, 200]); } catch {}
           }
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             const notifOpts = {
               body: msg,
-              icon: '/icons/icon-192.png',
-              badge: '/icons/icon-192.png',
-              tag: `llegada-${bus.unidad_id}`,
+              icon: '/icons/icon-192.png?v=2',
+              badge: '/icons/icon-192.png?v=2',
+              tag: `llegada-${bus.unidad_id}-${fase}`,
             };
             if ('serviceWorker' in navigator) {
               navigator.serviceWorker.ready
-                .then((reg) => reg.showNotification('Track My Bus — Camión llegando', notifOpts))
+                .then((reg) => reg.showNotification(titulo, notifOpts))
                 .catch(() => {
-                  try { new Notification('Track My Bus — Camión llegando', notifOpts); } catch {}
+                  try { new Notification(titulo, notifOpts); } catch {}
                 });
             } else {
-              try { new Notification('Track My Bus — Camión llegando', notifOpts); } catch {}
+              try { new Notification(titulo, notifOpts); } catch {}
             }
           }
         }
@@ -428,8 +478,13 @@ export default function MapaPublico() {
       return;
     }
     notificadosRef.current.clear();
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try { await Notification.requestPermission(); } catch {}
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch {}
+      }
+      if (Notification.permission === 'denied') {
+        setAvisoGeo('Las notificaciones del navegador están bloqueadas; te avisaremos con alerta visual y sonido en esta pantalla.');
+      }
     }
     setAlertaLlegada(true);
   };
@@ -581,7 +636,11 @@ export default function MapaPublico() {
             ))}
 
             {unidades.map((u) => (
-              <SmoothBusMarker key={u.unidad_id} position={[Number(u.latitud), Number(u.longitud)]} icon={busIcon}>
+              <SmoothBusMarker
+                key={u.unidad_id}
+                position={[Number(u.latitud), Number(u.longitud)]}
+                icon={crearBusIcon(u.color_hex, u.ruta || u.numero_economico)}
+              >
                 <Popup>
                   <div className="text-sm space-y-1">
                     <p className="font-bold text-slate-900">{u.ruta || 'Sin ruta'}</p>
