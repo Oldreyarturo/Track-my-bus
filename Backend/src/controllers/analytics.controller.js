@@ -34,7 +34,7 @@ export async function resumen(req, res, next) {
   try {
     const [[unidades]]    = await pool.query('SELECT COUNT(*) as total FROM unidades WHERE activo=1');
     const [[rutas]]       = await pool.query('SELECT COUNT(*) as total FROM rutas WHERE activo=1');
-    const [[activas]]     = await pool.query('SELECT COUNT(*) as total FROM posicion_actual WHERE conductor_activo=1');
+    const [[activas]]     = await pool.query('SELECT COUNT(*) as total FROM posicion_actual WHERE conductor_activo=1 AND updated_at >= NOW() - INTERVAL 5 MINUTE');
     const [[incidencias]] = await pool.query('SELECT COUNT(*) as total FROM incidencias WHERE activa=1');
     const [[boletosHoy]]  = await pool.query("SELECT COUNT(*) as total FROM boletos WHERE DATE(created_at)=CURDATE()");
     res.json({

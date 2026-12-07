@@ -99,7 +99,7 @@ export async function live(req, res, next) {
              LEFT JOIN asignaciones a ON a.unidad_id=pa.unidad_id AND a.activo=1
              LEFT JOIN usuarios c     ON c.id=a.conductor_id
              LEFT JOIN rutas r  ON r.id=a.ruta_id
-             WHERE pa.conductor_activo=1`;
+             WHERE pa.conductor_activo=1 AND pa.updated_at >= NOW() - INTERVAL 5 MINUTE`;
   const params = [];
   if (ruta_id) { sql += ' AND a.ruta_id=?'; params.push(ruta_id); }
   try { res.json((await pool.query(sql, params))[0]); }

@@ -168,7 +168,9 @@ export default function Mantenimiento() {
                     <td className="px-4 py-3 font-medium">{m.numero_economico} — {m.placa}</td>
                     <td className="px-4 py-3 text-gray-600">{m.total_fallas}</td>
                     <td className="px-4 py-3 font-semibold text-blue-700">
-                      {m.mtbf_dias != null ? `${m.mtbf_dias} días` : 'Sin histórico suficiente'}
+                      {m.mtbf_dias != null
+                        ? (Number(m.mtbf_dias) === 0 ? '< 1 día (mismo día)' : `${m.mtbf_dias} días`)
+                        : 'Sin histórico suficiente'}
                     </td>
                     <td className="px-4 py-3 text-gray-500">
                       {m.ultima_falla ? new Date(m.ultima_falla).toLocaleDateString('es-MX') : '—'}
