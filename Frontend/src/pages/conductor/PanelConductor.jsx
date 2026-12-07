@@ -16,10 +16,10 @@ L.Icon.Default.mergeOptions({
 });
 
 // Muestreo adaptativo de GPS (RNF-01): ajusta intervalo segun velocidad
-// Movimiento normal (>= 10 km/h): 3 s | Trafico lento (3-10 km/h): 5 s | Detenido (< 3 km/h): 8 s
+// Movimiento normal (>= 5 km/h): 3 s | Trafico lento (2-5 km/h): 5 s | Detenido (< 2 km/h): 8 s
 function calcularIntervaloAdaptativo(velKmh) {
-  if (velKmh >= 10) return 3000;
-  if (velKmh >= 3)  return 5000;
+  if (velKmh >= 5) return 3000;
+  if (velKmh >= 2) return 5000;
   return 8000;
 }
 

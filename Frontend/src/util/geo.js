@@ -27,9 +27,9 @@ export function calcularETAPolyline(bus, parada, polylinePuntos) {
     return null;
   }
 
-  // Si el camion esta detenido o en semaforo (< 10 km/h), usar promedio urbano 20 km/h para evitar saltos bruscos
+  // Si el camion esta detenido o casi parado (< 5 km/h), usar promedio urbano 20 km/h
   const velRaw = Number(bus.velocidad_kmh) || 0;
-  const vel = velRaw >= 10 ? velRaw : 20;
+  const vel = velRaw >= 5 ? velRaw : 20;
 
   if (!polylinePuntos?.length || polylinePuntos.length < 2) {
     const dist = distanciaKm(latBus, lngBus, latPar, lngPar) * 1.2;
