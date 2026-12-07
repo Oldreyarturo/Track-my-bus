@@ -195,22 +195,22 @@ export default function MapaPublico() {
           const metros = Math.round(minKm * 1000);
           const minCam = Math.max(1, Math.round(metros / 80));
           const fueraDeZona = minKm > 25;
-          setFlyTarget({
-            coords: fueraDeZona ? [Number(mejor.latitud), Number(mejor.longitud)] : coords,
-            zoom: 15,
-            ts: Date.now(),
-          });
+          if (fueraDeZona) {
+            setMiUbicacion(null);
+            setOrdenCercanas(false);
+            setFlyTarget({ coords: COLIMA, zoom: 13, ts: Date.now() });
+            setAvisoGeo('Ubicación aproximada fuera de la zona de cobertura. Elige tu parada en «Mi parada» o usa el GPS en tu teléfono.');
+            return;
+          }
+          setFlyTarget({ coords, zoom: 15, ts: Date.now() });
           setMiParadaNombre(mejor.nombre);
           const rutaCercana = rutas.find((r) => r.id === mejor.ruta_id);
           if (rutaCercana && rutaSel?.id !== rutaCercana.id) {
             seleccionarRuta(rutaCercana);
           }
           setAvisoGeo(
-            fueraDeZona
-              ? `Tu navegador reportó una ubicación fuera de Colima (${minKm.toFixed(0)} km, probable IP de PC). Mostrando parada de referencia: ${mejor.nombre}` +
-                (rutaCercana ? ` · Ruta: ${rutaCercana.nombre}` : '')
-              : `Parada más cercana: ${mejor.nombre} (${metros < 1000 ? `${metros} m` : `${(metros / 1000).toFixed(1)} km`}, ~${minCam} min caminando)` +
-                (rutaCercana ? ` · Ruta recomendada: ${rutaCercana.nombre}` : '')
+            `Parada más cercana: ${mejor.nombre} (${metros < 1000 ? `${metros} m` : `${(metros / 1000).toFixed(1)} km`}, ~${minCam} min caminando)` +
+            (rutaCercana ? ` · Ruta recomendada: ${rutaCercana.nombre}` : '')
           );
         } else {
           setFlyTarget({ coords, zoom: 15, ts: Date.now() });
